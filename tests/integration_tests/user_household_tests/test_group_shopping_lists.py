@@ -1853,3 +1853,76 @@ def test_shopping_list_item_update_without_recipe_refs_keeps_them(
 
     # an explicit empty list still clears the refs
     assert update_item(False, recipeReferences=[])["recipeReferences"] == []
+
+
+def test_shopping_lists_resolve_substituted_food_label_and_group_scope(
+    api_client: TestClient,
+    unique_user: TestUser,
+    g2_user: TestUser,
+    shopping_list: ShoppingListOut,
+):
+    from mealie.schema.labels.multi_purpose_label import MultiPurposeLabelSave
+
+    pantry_label = unique_user.repos.group_multi_purpose_labels.create(
+        MultiPurposeLabelSave(name=random_string(8), group_id=unique_user.group_id)
+    )
+    primary_food = unique_user.repos.ingredient_foods.create(
+        IngredientFoodSave(name=random_string(10), group_id=unique_user.group_id)
+    )
+    substitute_food = unique_user.repos.ingredient_foods.create(
+        IngredientFoodSave(name=random_string(10), group_id=unique_user.group_id, label_id=pantry_label.id)
+    )
+    foreign_food = g2_user.repos.ingredient_foods.create(
+        IngredientFoodSave(name=random_string(10), group_id=g2_user.group_id)
+    )
+    recipe = unique_user.repos.recipes.create(
+        RecipeDraft(
+            name=random_string(10),
+            user_id=unique_user.user_id,
+            group_id=unique_user.group_id,
+            household_id=unique_user.household_id,
+            recipe_ingredient=[RecipeIngredient(quantity=2, food=primary_food)],
+        )
+    )
+
+    # Send a minimal food payload (only id and name, as from IngredientFoodSummary),
+    # a note-only substitute, and a foreign-group food id.
+    payload = [
+        {
+            "recipeId": str(recipe.id),
+            "recipeIncrementQuantity": 1,
+            "recipeIngredients": [
+                {"quantity": 2, "food": {"id": str(substitute_food.id), "name": substitute_food.name}},
+                {"quantity": 0, "food": None, "unit": None, "note": "water and a bouillon cube"},
+                {"quantity": 1, "food": {"id": str(foreign_food.id), "name": foreign_food.name}, "note": "foreign"},
+            ],
+        }
+    ]
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe(shopping_list.id),
+        json=payload,
+        headers=unique_user.token,
+    )
+    as_json = utils.assert_deserialize(response, 200)
+    items = as_json["listItems"]
+    assert len(items) == 3
+
+    sub_item = next(item for item in items if item["foodId"] == str(substitute_food.id))
+    assert sub_item["labelId"] == str(pantry_label.id)
+    assert sub_item["quantity"] == 2
+
+    note_item = next(item for item in items if item["note"] == "water and a bouillon cube")
+    assert note_item["foodId"] is None
+    assert note_item["unitId"] is None
+    assert note_item["quantity"] == 0
+
+    foreign_item = next(item for item in items if item["note"] == "foreign")
+    assert foreign_item["foodId"] is None
+
+    # Removing the recipe cleans up the substituted items as well
+    del_response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe_recipe_id_delete(shopping_list.id, recipe.id),
+        headers=unique_user.token,
+    )
+    after_delete = utils.assert_deserialize(del_response, 200)
+    assert after_delete["listItems"] == []

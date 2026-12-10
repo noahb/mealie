@@ -497,11 +497,15 @@ class ShoppingListService:
                 list_items.extend(sub_items)
                 continue
 
-            if isinstance(ingredient.food, IngredientFoodOut):
-                if skip_on_hand and self._is_on_hand(list_id, ingredient.food):
+            resolved_food: IngredientFoodOut | None = None
+            if ingredient.food and ingredient.food.id:
+                resolved_food = self.data_matcher.foods_by_id.get(ingredient.food.id)
+
+            if resolved_food is not None:
+                if skip_on_hand and self._is_on_hand(list_id, resolved_food):
                     continue
-                food_id = ingredient.food.id
-                label_id = ingredient.food.label_id
+                food_id = resolved_food.id
+                label_id = resolved_food.label_id
             else:
                 food_id = None
                 label_id = None
