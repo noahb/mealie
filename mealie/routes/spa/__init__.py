@@ -164,6 +164,8 @@ def content_with_meta(group_slug: str, recipe: RecipeOut) -> str:
         s = " ".join(components)
         if ing.note:
             s = f"{s}, {ing.note}" if s else ing.note
+        if ing.optional:
+            s = f"{s} (optional)" if s else "(optional)"
 
         ingredients.append(s)
 

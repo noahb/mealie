@@ -25,6 +25,7 @@
           :buttons="btns"
           @toggle-section="toggleTitle"
           @toggle-subrecipe="toggleIsRecipe"
+          @toggle-optional="toggleOptional"
           @toggle-substitutions="toggleSubstitutions"
           @insert-above="$emit('insert-above')"
           @insert-below="$emit('insert-below')"
@@ -184,6 +185,18 @@
       </template>
     </RecipeIngredientEditorLayout>
     <div class="px-2" :class="{ 'ml-10': !$vuetify.display.mdAndDown }">
+      <div v-if="model.optional" class="pb-1">
+        <v-chip
+          size="small"
+          variant="tonal"
+          closable
+          :aria-label="$t('recipe.mark-as-required')"
+          @click="clearOptional"
+          @click:close="clearOptional"
+        >
+          {{ $t("recipe.optional") }}
+        </v-chip>
+      </div>
       <!-- shown whenever the ingredient carries substitutions, so the toggle can't hide saved data -->
       <div v-if="substitutionsVisible" class="py-2">
         <div class="d-flex align-center text-caption mb-1">
@@ -298,6 +311,12 @@ const contextMenuOptions = computed(() => {
       event: "toggle-subrecipe",
     },
     {
+      text: model.value.optional
+        ? i18n.t("recipe.mark-as-required")
+        : i18n.t("recipe.mark-as-optional"),
+      event: "toggle-optional",
+    },
+    {
       text: substitutionsVisible.value
         ? i18n.t("recipe.clear-substitutions")
         : i18n.t("recipe.add-substitutions"),
@@ -405,6 +424,14 @@ function toggleTitle() {
   else {
     state.showTitle = true;
   }
+}
+
+function toggleOptional() {
+  model.value.optional = !model.value.optional;
+}
+
+function clearOptional() {
+  model.value.optional = false;
 }
 
 function addSubstitution() {

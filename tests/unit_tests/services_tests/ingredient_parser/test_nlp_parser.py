@@ -215,3 +215,26 @@ async def test_nlp_parser_extra_amount_note_confidence(unique_local_group_id: UU
     assert parsed.ingredient.note
     assert parsed.confidence.comment is not None and parsed.confidence.comment > 0.85
     assert parsed.confidence.average is not None and parsed.confidence.average > 0.85
+
+
+@pytest.mark.parametrize(
+    ("source_str", "expected_optional", "expected_note"),
+    [
+        ("1 cup cilantro, optional", True, ""),
+        ("2 tbsp butter (optional)", True, ""),
+        ("1/4 cup parsley, chopped (optional)", True, "chopped"),
+        ("1 lime, optional for serving", True, "for serving"),
+        ("1 cup walnuts, optionally toasted", False, "optionally toasted"),
+        ("2 teaspoons salt (to taste)", False, "to taste"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_nlp_parser_optional_ingredients(
+    unique_local_group_id: UUID4, source_str: str, expected_optional: bool, expected_note: str
+):
+    with session_context() as session:
+        parser = get_parser(RegisteredParser.nlp, unique_local_group_id, session, get_locale_provider())
+        parsed = await parser.parse_one(source_str)
+
+    assert parsed.ingredient.optional is expected_optional
+    assert (parsed.ingredient.note or "") == expected_note
