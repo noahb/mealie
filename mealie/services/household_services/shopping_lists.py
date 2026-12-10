@@ -481,6 +481,13 @@ class ShoppingListService:
 
             recipe_ingredients = recipe.recipe_ingredient
 
+        food_ids = {
+            ingredient.food.id
+            for ingredient in recipe_ingredients
+            if ingredient.referenced_recipe is None and ingredient.food and ingredient.food.id
+        }
+        foods_by_id = {food.id: food for food in self.repos.ingredient_foods.get_by_ids(food_ids)} if food_ids else {}
+
         list_items: list[ShoppingListItemCreate] = []
         for ingredient in recipe_ingredients:
             sub_recipe = ingredient.referenced_recipe
@@ -497,11 +504,10 @@ class ShoppingListService:
                 list_items.extend(sub_items)
                 continue
 
-            resolved_food: IngredientFoodOut | None = None
             if ingredient.food and ingredient.food.id:
-                resolved_food = self.data_matcher.foods_by_id.get(ingredient.food.id)
-
-            if resolved_food is not None:
+                resolved_food = foods_by_id.get(ingredient.food.id)
+                if resolved_food is None:
+                    continue
                 if skip_on_hand and self._is_on_hand(list_id, resolved_food):
                     continue
                 food_id = resolved_food.id

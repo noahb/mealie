@@ -68,19 +68,25 @@ export function allIngredientSubstitutions(ingredient: RecipeIngredient): Ingred
 }
 
 /**
- * Returns the first food-backed substitution that the household has on hand, checking recipe-level
- * substitutions before food-level ones.
+ * Returns the first food-backed substitution that the household has on hand.
+ * Checks recipe-level substitutions only by default so generic food-level fallbacks
+ * do not auto-uncheck ingredients in unrelated recipes.
  */
 export function findOnHandSubstituteFood(
   ingredient: RecipeIngredient,
   householdSlug: string,
   foodsById: ReadonlyMap<string, IngredientFoodOut>,
+  includeFoodLevel = false,
 ): IngredientFoodOut | null {
   if (!householdSlug) {
     return null;
   }
 
-  for (const substitution of allIngredientSubstitutions(ingredient)) {
+  const candidates = includeFoodLevel
+    ? allIngredientSubstitutions(ingredient)
+    : (ingredient.substitutions || []);
+
+  for (const substitution of candidates) {
     const foodId = substitution.substituteFood?.id || substitution.substituteFoodId;
     if (!foodId) {
       continue;

@@ -1905,7 +1905,8 @@ def test_shopping_lists_resolve_substituted_food_label_and_group_scope(
     )
     as_json = utils.assert_deserialize(response, 200)
     items = as_json["listItems"]
-    assert len(items) == 3
+    # The foreign-group food id does not resolve in the caller's group and is skipped
+    assert len(items) == 2
 
     sub_item = next(item for item in items if item["foodId"] == str(substitute_food.id))
     assert sub_item["labelId"] == str(pantry_label.id)
@@ -1916,8 +1917,7 @@ def test_shopping_lists_resolve_substituted_food_label_and_group_scope(
     assert note_item["unitId"] is None
     assert note_item["quantity"] == 0
 
-    foreign_item = next(item for item in items if item["note"] == "foreign")
-    assert foreign_item["foodId"] is None
+    assert all(item["note"] != "foreign" for item in items)
 
     # Removing the recipe cleans up the substituted items as well
     del_response = api_client.post(
