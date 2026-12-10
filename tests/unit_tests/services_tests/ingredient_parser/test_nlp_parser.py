@@ -223,9 +223,12 @@ async def test_nlp_parser_extra_amount_note_confidence(unique_local_group_id: UU
         ("1 cup cilantro, optional", True, ""),
         ("2 tbsp butter (optional)", True, ""),
         ("1/4 cup parsley, chopped (optional)", True, "chopped"),
-        ("1 lime, optional for serving", True, "for serving"),
+        ("salt (optional, for garnish)", True, "for garnish"),
+        ("optional: 1 tsp chili flakes", True, ""),
         ("1 cup walnuts, optionally toasted", False, "optionally toasted"),
         ("2 teaspoons salt (to taste)", False, "to taste"),
+        ("1 cup grated cheese, plus optional extra for serving", False, "grated, plus optional extra for serving"),
+        ("1 cup cheddar, with optional toppings: bacon, chives", False, "with optional toppings: bacon, chives"),
     ],
 )
 @pytest.mark.asyncio
@@ -238,3 +241,21 @@ async def test_nlp_parser_optional_ingredients(
 
     assert parsed.ingredient.optional is expected_optional
     assert (parsed.ingredient.note or "") == expected_note
+
+
+@pytest.mark.parametrize(
+    ("comment", "expected_optional", "expected_cleaned"),
+    [
+        ("optional", True, ""),
+        ("(optional)", True, ""),
+        ("optional:", True, ""),
+        ("optional: for garnish", True, "for garnish"),
+        ("for garnish, optional", True, "for garnish"),
+        ("for garnish (optional)", True, "for garnish"),
+        ("(or 2 cups (500 ml) water), optional", True, "(or 2 cups (500 ml) water)"),
+        ("non-optional", False, "non-optional"),
+        ("plus optional extra for serving", False, "plus optional extra for serving"),
+    ],
+)
+def test_nlp_parser_strip_optional_comment(comment: str, expected_optional: bool, expected_cleaned: str):
+    assert NLPParser._strip_optional_comment(comment) == (expected_optional, expected_cleaned)

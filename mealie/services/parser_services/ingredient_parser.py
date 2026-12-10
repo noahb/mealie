@@ -137,18 +137,40 @@ class NLPParser(ABCIngredientParser):
         unit = str(ingredient_amount.unit) if ingredient_amount.unit else ""
         return unit, confidence
 
-    _OPTIONAL_WORD_RE = re.compile(r"(?i)\boptional\b")
+    _OPTIONAL_ONLY_RE = re.compile(r"^\s*(?:\(\s*optional\s*\)|optional:?)\s*$", re.IGNORECASE)
+    _OPTIONAL_PAREN_RE = re.compile(r"\s*\(\s*optional\s*\)\s*", re.IGNORECASE)
+    _OPTIONAL_LEADING_RE = re.compile(r"^\s*optional\s*[:,;]\s*", re.IGNORECASE)
+    _OPTIONAL_TRAILING_RE = re.compile(r"\s*[,;]\s*optional\s*$", re.IGNORECASE)
+    _OPTIONAL_MIDDLE_RE = re.compile(r"\s*([,;])\s*optional\s*(?=[,;])", re.IGNORECASE)
 
     @classmethod
     def _strip_optional_comment(cls, comment: str) -> tuple[bool, str]:
-        stripped = comment.replace("(", "").replace(")", "")
-        if not cls._OPTIONAL_WORD_RE.search(stripped):
+        if cls._OPTIONAL_ONLY_RE.match(comment):
+            return True, ""
+
+        cleaned = comment
+        matched = False
+
+        if cls._OPTIONAL_PAREN_RE.search(cleaned):
+            cleaned = cls._OPTIONAL_PAREN_RE.sub(" ", cleaned)
+            matched = True
+        if cls._OPTIONAL_LEADING_RE.search(cleaned):
+            cleaned = cls._OPTIONAL_LEADING_RE.sub("", cleaned)
+            matched = True
+        if cls._OPTIONAL_TRAILING_RE.search(cleaned):
+            cleaned = cls._OPTIONAL_TRAILING_RE.sub("", cleaned)
+            matched = True
+        if cls._OPTIONAL_MIDDLE_RE.search(cleaned):
+            cleaned = cls._OPTIONAL_MIDDLE_RE.sub("", cleaned)
+            matched = True
+
+        if not matched:
             return False, comment
 
-        cleaned = cls._OPTIONAL_WORD_RE.sub("", stripped)
-        cleaned = re.sub(r"\s*([,;:])\s*(?:[,;:]\s*)+", r"\1 ", cleaned)
+        cleaned = re.sub(r"\s*([,;])\s*(?:[,;]\s*)+", r"\1 ", cleaned)
+        cleaned = re.sub(r"\s+([,;])", r"\1", cleaned)
         cleaned = re.sub(r"\s{2,}", " ", cleaned)
-        cleaned = cleaned.strip(" ,;:-")
+        cleaned = cleaned.strip(" ,;:")
         return True, cleaned
 
     @classmethod

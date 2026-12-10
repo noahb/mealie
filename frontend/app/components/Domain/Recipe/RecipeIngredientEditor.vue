@@ -190,8 +190,7 @@
           size="small"
           variant="tonal"
           closable
-          :aria-label="$t('recipe.mark-as-required')"
-          @click="clearOptional"
+          :close-label="$t('recipe.mark-as-required')"
           @click:close="clearOptional"
         >
           {{ $t("recipe.optional") }}

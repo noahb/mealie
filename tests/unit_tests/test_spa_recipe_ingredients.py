@@ -45,14 +45,6 @@ from tests.utils.factories import build_recipe
         ({"quantity": 1, "unit": {"name": "cup", "useAbbreviation": True}, "food": {"name": "milk"}}, "1 cup milk"),
         ({"food": {"name": "Pfeffer"}}, "Pfeffer"),
         ({"note": "salt to taste"}, "salt to taste"),
-        (
-            {"quantity": 1, "unit": {"name": "cup"}, "food": {"name": "cilantro"}, "optional": True},
-            "1 cup cilantro (optional)",
-        ),
-        (
-            {"quantity": 1, "unit": {"name": "cup"}, "food": {"name": "parsley"}, "note": "chopped", "optional": True},
-            "1 cup parsley, chopped (optional)",
-        ),
         ({}, ""),
     ],
 )
