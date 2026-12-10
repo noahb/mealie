@@ -1,6 +1,13 @@
 import { ref } from "vue";
 import { describe, expect, test } from "vitest";
-import { ingredientSubstitutionSummary, substitutionFoodName, useIngredientSubstitutions } from "../use-ingredient-substitutions";
+import {
+  allIngredientSubstitutions,
+  buildSubstitutedIngredient,
+  findOnHandSubstituteFood,
+  ingredientSubstitutionSummary,
+  substitutionFoodName,
+  useIngredientSubstitutions,
+} from "../use-ingredient-substitutions";
 import { makeIngredientFood } from "~/tests/factories";
 import type { IngredientFoodOut, IngredientFoodSummary, RecipeIngredient } from "~/lib/api/types/recipe";
 
@@ -137,5 +144,110 @@ describe("ingredientSubstitutionSummary", () => {
     });
 
     expect(summary).toStrictEqual("pork works");
+  });
+});
+
+describe("allIngredientSubstitutions", () => {
+  test("returns recipe-level substitutions before food-level and deduplicates by substitute food id", () => {
+    const ingredient: RecipeIngredient = {
+      food: foodWithSubstitutions(),
+      substitutions: [
+        { substituteFoodId: broth.id, substituteFood: broth, note: "low sodium" },
+        { note: "water and a bouillon cube" },
+      ],
+    };
+
+    const all = allIngredientSubstitutions(ingredient);
+    expect(all).toHaveLength(2);
+    expect(all[0]?.substituteFood?.id).toStrictEqual(broth.id);
+    expect(all[0]?.note).toStrictEqual("low sodium");
+    expect(all[1]?.note).toStrictEqual("water and a bouillon cube");
+  });
+});
+
+describe("findOnHandSubstituteFood", () => {
+  test("prefers an on-hand recipe-level substitute over a food-level one", () => {
+    const porkFull = makeIngredientFood({
+      id: pork.id,
+      name: pork.name,
+      householdsWithIngredientFood: ["family"],
+    });
+    const brothFull = makeIngredientFood({
+      id: broth.id,
+      name: broth.name,
+      householdsWithIngredientFood: ["family"],
+    });
+    const foodsById = new Map<string, IngredientFoodOut>([
+      [porkFull.id, porkFull],
+      [brothFull.id, brothFull],
+    ]);
+
+    const ingredient: RecipeIngredient = {
+      food: foodWithSubstitutions(),
+      substitutions: [{ note: "water" }, { substituteFoodId: pork.id, substituteFood: pork }],
+    };
+
+    expect(findOnHandSubstituteFood(ingredient, "family", foodsById)?.id).toStrictEqual(pork.id);
+    expect(findOnHandSubstituteFood(ingredient, "other-household", foodsById)).toBeNull();
+  });
+
+  test("ignores food-level substitutes by default and includes them when opted in", () => {
+    const brothFull = makeIngredientFood({
+      id: broth.id,
+      name: broth.name,
+      householdsWithIngredientFood: ["family"],
+    });
+    const foodsById = new Map<string, IngredientFoodOut>([[brothFull.id, brothFull]]);
+
+    const ingredient: RecipeIngredient = {
+      food: foodWithSubstitutions(),
+      substitutions: [{ substituteFoodId: pork.id, substituteFood: pork }],
+    };
+
+    expect(findOnHandSubstituteFood(ingredient, "family", foodsById)).toBeNull();
+    expect(findOnHandSubstituteFood(ingredient, "family", foodsById, true)?.id).toStrictEqual(broth.id);
+  });
+});
+
+describe("buildSubstitutedIngredient", () => {
+  test("swaps to a full food from foodsById and combines notes", () => {
+    const brothFull = makeIngredientFood({ id: broth.id, name: broth.name, labelId: "label-1" });
+    const foodsById = new Map<string, IngredientFoodOut>([[brothFull.id, brothFull]]);
+
+    const base: RecipeIngredient = {
+      quantity: 2,
+      unit: { id: "cup-id", name: "cup" },
+      food: foodWithSubstitutions(),
+      note: "warm",
+    };
+
+    const result = buildSubstitutedIngredient(
+      base,
+      { substituteFoodId: broth.id, substituteFood: broth, note: "low sodium" },
+      foodsById,
+    );
+
+    expect(result.quantity).toStrictEqual(2);
+    expect(result.unit).toStrictEqual(base.unit);
+    expect(result.food).toStrictEqual(brothFull);
+    expect(result.note).toStrictEqual("warm, low sodium");
+    expect(result.substitutions).toStrictEqual([]);
+  });
+
+  test("emits a food-less note item for a note-only substitution", () => {
+    const base: RecipeIngredient = {
+      quantity: 2,
+      unit: { id: "cup-id", name: "cup" },
+      food: foodWithSubstitutions(),
+      note: "warm",
+    };
+
+    const result = buildSubstitutedIngredient(base, { note: "water and a bouillon cube" }, new Map());
+
+    expect(result.quantity).toStrictEqual(0);
+    expect(result.unit).toBeNull();
+    expect(result.food).toBeNull();
+    expect(result.note).toStrictEqual("water and a bouillon cube");
+    expect(result.substitutions).toStrictEqual([]);
   });
 });

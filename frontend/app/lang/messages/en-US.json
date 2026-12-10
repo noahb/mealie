@@ -900,7 +900,11 @@
     "changes-not-saved": "Some changes couldn't be saved. They stay on this device and will be sent again.",
     "more-options": "More options",
     "fewer-options": "Fewer options",
-    "save-as-new-food": "Save \"{text}\" as a new food"
+    "save-as-new-food": "Save \"{text}\" as a new food",
+    "on-hand": "On hand",
+    "on-hand-substitute": "On hand: {food}",
+    "use-substitute": "Use Substitute",
+    "choose-ingredient-option": "Choose Ingredient or Substitute"
   },
   "sidebar": {
     "backups": "Backups",
