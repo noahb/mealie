@@ -191,7 +191,7 @@ describe("findOnHandSubstituteFood", () => {
     expect(findOnHandSubstituteFood(ingredient, "other-household", foodsById)).toBeNull();
   });
 
-  test("falls back to food-level substitutes when no recipe-level substitute is on hand", () => {
+  test("ignores food-level substitutes by default and includes them when opted in", () => {
     const brothFull = makeIngredientFood({
       id: broth.id,
       name: broth.name,
@@ -204,7 +204,8 @@ describe("findOnHandSubstituteFood", () => {
       substitutions: [{ substituteFoodId: pork.id, substituteFood: pork }],
     };
 
-    expect(findOnHandSubstituteFood(ingredient, "family", foodsById)?.id).toStrictEqual(broth.id);
+    expect(findOnHandSubstituteFood(ingredient, "family", foodsById)).toBeNull();
+    expect(findOnHandSubstituteFood(ingredient, "family", foodsById, true)?.id).toStrictEqual(broth.id);
   });
 });
 

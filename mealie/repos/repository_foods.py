@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 from pydantic import UUID4
 from sqlalchemy import func, select, update
@@ -29,6 +29,15 @@ class RepositoryFood(GroupRepositoryGeneric[IngredientFoodOut, IngredientFoodMod
     def _get_food(self, id: UUID4) -> IngredientFoodModel:
         stmt = select(self.model).filter_by(**self._filter_builder(**{"id": id}))
         return self.session.execute(stmt).scalars().one()
+
+    def get_by_ids(self, ids: Iterable[UUID4]) -> list[IngredientFoodOut]:
+        food_ids = list(set(ids))
+        if not food_ids:
+            return []
+
+        stmt = self._query().filter(IngredientFoodModel.id.in_(food_ids)).filter_by(**self._filter_builder())
+        result = self.session.execute(stmt).unique().scalars().all()
+        return [self.schema.model_validate(x) for x in result]
 
     def get_empty(self) -> Sequence[IngredientFoodModel]:
         # a food is only "unused" if it's absent from both recipe ingredients and
