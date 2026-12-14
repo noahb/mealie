@@ -365,9 +365,16 @@ function buildIngredientSections(ingredients: ShoppingListIngredient[]): Shoppin
 async function consolidateRecipesIntoSections(recipes: RecipeWithScale[]) {
   const recipeSectionMap = new Map<string, ShoppingListRecipeIngredientSection>();
 
-  function addSubRecipeToMap(ing: RecipeIngredient, parentQuantity: number, parentScale: number, parentRecipe: Pick<RecipeDraft, "name">) {
+  function addSubRecipeToMap(
+    ing: RecipeIngredient,
+    parentQuantity: number,
+    parentScale: number,
+    parentRecipe: Pick<RecipeDraft, "name">,
+    parentOptional = false,
+  ) {
     const subRecipe = ing.referencedRecipe!;
     const key = subRecipe.id || subRecipe.slug || "";
+    const isParentOptional = parentOptional || !!ing.optional;
     const ownIngs: ShoppingListIngredient[] = [];
     const subRefIngs: RecipeIngredient[] = [];
 
@@ -378,7 +385,7 @@ async function consolidateRecipesIntoSections(recipes: RecipeWithScale[]) {
       else {
         const householdsWithFood = subIng.food?.householdsWithIngredientFood || [];
         ownIngs.push({
-          checked: !householdsWithFood.includes(currentHouseholdSlug.value),
+          checked: !isParentOptional && !subIng.optional && !householdsWithFood.includes(currentHouseholdSlug.value),
           ingredient: subIng,
         });
       }
@@ -392,7 +399,7 @@ async function consolidateRecipesIntoSections(recipes: RecipeWithScale[]) {
       parentRecipe,
     });
 
-    subRefIngs.forEach(subIng => addSubRecipeToMap(subIng, (ing.quantity || 1) * (subIng.quantity || 1), parentScale, subRecipe));
+    subRefIngs.forEach(subIng => addSubRecipeToMap(subIng, (ing.quantity || 1) * (subIng.quantity || 1), parentScale, subRecipe, isParentOptional));
   }
 
   for (const recipe of recipes) {
@@ -431,7 +438,7 @@ async function consolidateRecipesIntoSections(recipes: RecipeWithScale[]) {
       else {
         const householdsWithFood = ing.food?.householdsWithIngredientFood || [];
         ownIngs.push({
-          checked: !householdsWithFood.includes(currentHouseholdSlug.value),
+          checked: !ing.optional && !householdsWithFood.includes(currentHouseholdSlug.value),
           ingredient: ing,
         });
       }
