@@ -199,7 +199,7 @@
                         color="secondary"
                         density="compact"
                       />
-                      <div :key="`${ingredientData.ingredient?.quantity || 'no-qty'}-${i}`" class="pa-auto my-auto flex-grow-1">
+                      <div :key="`${ingredientData.ingredient?.quantity || 'no-qty'}-${i}`" class="pa-auto my-auto flex-grow-1 ingredient-content">
                         <RecipeIngredientListItem
                           :ingredient="activeIngredient(ingredientData)"
                           :scale="recipeSection.recipeScale"
@@ -220,6 +220,7 @@
                               <v-chip
                                 v-bind="menuProps"
                                 size="x-small"
+                                class="substitution-chip"
                                 :variant="ingredientData.selectedSubstitutionIndex >= 0 ? 'tonal' : 'outlined'"
                                 :color="ingredientData.selectedSubstitutionIndex >= 0 ? 'primary' : undefined"
                                 :prepend-icon="$globals.icons.swapHorizontal"
@@ -313,7 +314,6 @@ import {
   useIngredientTextParser,
 } from "~/composables/recipes";
 import { useNewShoppingListForm } from "~/composables/shopping-list-page/use-add-to-shopping-list-dialog";
-import { useFoodStore } from "~/composables/store";
 import { alert } from "~/composables/use-toast";
 import { useShoppingListPreferences } from "~/composables/use-users/preferences";
 import type { RecipeIngredient, ShoppingListAddRecipeParamsBulk, ShoppingListSummary } from "~/lib/api/types/household";
@@ -365,7 +365,6 @@ const dialog = defineModel<boolean>({ default: false });
 const i18n = useI18n();
 const auth = useMealieAuth();
 const api = useUserApi();
-const foodStore = useFoodStore();
 const preferences = useShoppingListPreferences();
 const { parseIngredientText } = useIngredientTextParser();
 const { shouldPluralizeFood } = useFoodPlurality();
@@ -373,7 +372,7 @@ const router = useRouter();
 const { form: newListForm, reset: resetNewListForm, create: createShoppingList } = useNewShoppingListForm();
 const ready = ref(false);
 
-const foodsById = computed(() => new Map<string, IngredientFoodOut>(foodStore.store.value.map(food => [food.id, food])));
+const foodsById = ref<Map<string, IngredientFoodOut>>(new Map());
 
 // Capture values at initialization to avoid reactive updates
 const currentHouseholdSlug = ref("");
@@ -599,6 +598,7 @@ function initState() {
   state.shoppingListShowAllToggled = false;
   recipeIngredientSections.value = [];
   selectedShoppingList.value = null;
+  foodsById.value = new Map();
   resetNewListForm();
 }
 
@@ -610,9 +610,8 @@ async function openShoppingListIngredientDialog(list: ShoppingListSummary) {
   }
 
   selectedShoppingList.value = list;
-  if (!foodStore.store.value.length) {
-    await foodStore.actions.refresh();
-  }
+  const { data: foodsPage } = await api.foods.getAll(1, -1, { orderBy: "name", orderDirection: "asc" });
+  foodsById.value = new Map((foodsPage?.items ?? []).map(food => [food.id, food]));
   await consolidateRecipesIntoSections(props.recipes);
   state.shoppingListDialog = false;
   state.shoppingListIngredientDialog = true;
@@ -684,5 +683,18 @@ async function addRecipesToList() {
   grid-auto-flow: column;
   grid-template-columns: 1fr 1fr;
   grid-gap: 0.5rem;
+}
+
+.ingredient-content {
+  min-width: 0;
+}
+
+.substitution-chip {
+  max-width: 100%;
+}
+
+.substitution-chip :deep(.v-chip__content) {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

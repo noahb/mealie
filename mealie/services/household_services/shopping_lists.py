@@ -487,7 +487,10 @@ class ShoppingListService:
         food_ids = {
             ingredient.food.id
             for ingredient in recipe_ingredients
-            if ingredient.referenced_recipe is None and ingredient.food and ingredient.food.id
+            if ingredient.referenced_recipe is None
+            and not (skip_optional and ingredient.optional)
+            and ingredient.food
+            and ingredient.food.id
         }
         foods_by_id = {food.id: food for food in self.repos.ingredient_foods.get_by_ids(food_ids)} if food_ids else {}
 
