@@ -481,6 +481,13 @@ class ShoppingListService:
 
             recipe_ingredients = recipe.recipe_ingredient
 
+        food_ids = {
+            ingredient.food.id
+            for ingredient in recipe_ingredients
+            if ingredient.referenced_recipe is None and ingredient.food and ingredient.food.id
+        }
+        foods_by_id = {food.id: food for food in self.repos.ingredient_foods.get_by_ids(food_ids)} if food_ids else {}
+
         list_items: list[ShoppingListItemCreate] = []
         for ingredient in recipe_ingredients:
             sub_recipe = ingredient.referenced_recipe
@@ -497,11 +504,14 @@ class ShoppingListService:
                 list_items.extend(sub_items)
                 continue
 
-            if isinstance(ingredient.food, IngredientFoodOut):
-                if skip_on_hand and self._is_on_hand(list_id, ingredient.food):
+            if ingredient.food and ingredient.food.id:
+                resolved_food = foods_by_id.get(ingredient.food.id)
+                if resolved_food is None:
                     continue
-                food_id = ingredient.food.id
-                label_id = ingredient.food.label_id
+                if skip_on_hand and self._is_on_hand(list_id, resolved_food):
+                    continue
+                food_id = resolved_food.id
+                label_id = resolved_food.label_id
             else:
                 food_id = None
                 label_id = None
@@ -631,8 +641,7 @@ class ShoppingListService:
             # checked items are left as they are, even if they still reference the recipe
             if item.checked:
                 continue
-            if item.food is not None and self._is_on_hand(list_id, item.food):
-                continue
+            # An explicit selection can include an on-hand food. Its recipe reference still applies.
             found = False
 
             refs = cast(list[ShoppingListItemRecipeRefOut], item.recipe_references)

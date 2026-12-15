@@ -19,7 +19,23 @@ export function useShoppingListRecipes(
 
     loadingCounter.value += 1;
     recipeReferenceLoading.value = true;
-    const { data } = await userApi.shopping.lists.addRecipes(shoppingList.value.id, [{ recipeId }]);
+    // Repeat the choices on the list. A merged row can include amounts and notes from other recipes.
+    const recipeIngredients = shoppingList.value.listItems.flatMap((item) => {
+      const source = item.recipeReferences.find(ref => ref.recipeId === recipeId);
+      if (!source || item.checked) {
+        return [];
+      }
+      return [{
+        food: item.food,
+        unit: item.unit,
+        quantity: source.recipeQuantity,
+        note: source.recipeNote,
+      }];
+    });
+    const { data } = await userApi.shopping.lists.addRecipes(shoppingList.value.id, [{
+      recipeId,
+      recipeIngredients: recipeIngredients.length ? recipeIngredients : undefined,
+    }]);
     recipeReferenceLoading.value = false;
     loadingCounter.value -= 1;
 

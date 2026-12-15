@@ -41,6 +41,14 @@ Successful requests return `204 No Content`. An empty request, repeated buckets,
 
 New meal entries are placed after the last entry of the same meal type. If there are none, Mealie uses the meal type order: breakfast, lunch, dinner, side, snack, drink, dessert. This also applies when changing an entry's date through the regular update endpoint. Existing entries keep their relative order.
 
+### Shopping List Substitutions
+
+To add a substitute, send the selected ingredients in `recipeIngredients` to `POST /api/households/shopping/lists/{item_id}/recipe`.
+Use the substitute food's `id` and `name` in `food`. Mealie looks up its label in your group and skips unknown food IDs.
+For a text alternative, send the text in `note` with `quantity` set to zero and no food or unit.
+
+To repeat the same choices, send the same ingredients again. A request with only `recipeId` uses the original recipe.
+
 ### Extras
 #### Recipe Extras
 Recipes extras are a key feature of the Mealie API. They allow you to create custom json key/value pairs within a recipe to reference from 3rd part applications. You can use these keys to contain information to trigger automation or custom messages to relay to your desired device.
