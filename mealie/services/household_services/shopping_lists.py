@@ -651,8 +651,7 @@ class ShoppingListService:
             # checked items are left as they are, even if they still reference the recipe
             if item.checked:
                 continue
-            if item.food is not None and self._is_on_hand(list_id, item.food):
-                continue
+            # An explicit selection can include an on-hand food. Its recipe reference still applies.
             found = False
 
             refs = cast(list[ShoppingListItemRecipeRefOut], item.recipe_references)
