@@ -132,7 +132,6 @@
                   class="text-center"
                 >
                   {{ recipeSection.recipeName }}
-                  <span v-if="recipeSection.optional" class="ms-1">{{ $t("recipe.optional-marker") }}</span>
                   <v-tooltip v-if="recipeSection.parentRecipe?.name" location="top">
                     <template #activator="{ props: tooltipProps }">
                       <v-icon
@@ -300,7 +299,6 @@
 
 <script setup lang="ts">
 import { toRefs } from "@vueuse/core";
-import { shoppingListRecipeSections } from "~/composables/recipes/shopping-list-ingredients";
 import { useUserApi } from "~/composables/api";
 import {
   allIngredientSubstitutions,
@@ -341,7 +339,6 @@ export interface ShoppingListRecipeIngredientSection {
   recipeId: string;
   recipeName: string;
   recipeScale: number;
-  optional: boolean;
   ingredientSections: ShoppingListIngredientSection[];
   parentRecipe?: Pick<RecipeDraft, "name">;
 }
