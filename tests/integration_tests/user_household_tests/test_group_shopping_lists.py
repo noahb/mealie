@@ -1930,8 +1930,15 @@ def test_shopping_lists_resolve_substituted_food_label_and_group_scope(
     primary_food = unique_user.repos.ingredient_foods.create(
         IngredientFoodSave(name=random_string(10), group_id=unique_user.group_id)
     )
+    household = unique_user.repos.households.get_by_slug_or_id(unique_user.household_id)
+    assert household
     substitute_food = unique_user.repos.ingredient_foods.create(
-        IngredientFoodSave(name=random_string(10), group_id=unique_user.group_id, label_id=pantry_label.id)
+        IngredientFoodSave(
+            name=random_string(10),
+            group_id=unique_user.group_id,
+            label_id=pantry_label.id,
+            households_with_ingredient_food=[household.slug],
+        )
     )
     foreign_food = g2_user.repos.ingredient_foods.create(
         IngredientFoodSave(name=random_string(10), group_id=g2_user.group_id)
@@ -1979,6 +1986,25 @@ def test_shopping_lists_resolve_substituted_food_label_and_group_scope(
     assert note_item["quantity"] == 0
 
     assert all(item["note"] != "foreign" for item in items)
+
+    # The linked recipe control repeats the selected rows, including zero-quantity text alternatives.
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe(shopping_list.id),
+        json=payload,
+        headers=unique_user.token,
+    )
+    doubled = utils.assert_deserialize(response, 200)
+    assert len(doubled["listItems"]) == 2
+    assert doubled["recipeReferences"][0]["recipeQuantity"] == 2
+    assert {item["foodId"]: item["quantity"] for item in doubled["listItems"]} == {str(substitute_food.id): 4, None: 0}
+
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe_recipe_id_delete(shopping_list.id, recipe.id),
+        headers=unique_user.token,
+    )
+    restored = utils.assert_deserialize(response, 200)
+    assert restored["recipeReferences"][0]["recipeQuantity"] == 1
+    assert {item["foodId"]: item["quantity"] for item in restored["listItems"]} == {str(substitute_food.id): 2, None: 0}
 
     # Removing the recipe cleans up the substituted items as well
     del_response = api_client.post(
