@@ -99,25 +99,12 @@
               </template>
             </v-autocomplete>
 
-            <!-- Foods Input -->
-            <v-autocomplete
+            <RecipeIngredientFoodPicker
               v-if="!state.isRecipe"
-              ref="foodAutocomplete"
               v-model="model.food"
-              v-model:search="foodSearch"
-              auto-select-first
-              hide-details
-              density="compact"
               :style="$vuetify.display.mdAndDown ? '' : 'flex: 7 0 50px;'"
-              variant="filled"
-              return-object
-              :items="filteredFoods"
-              :custom-filter="() => true"
-              item-title="name"
               :placeholder="$t('recipe.choose-food')"
-              clearable
-              :menu-props="{ attach: props.menuAttachTarget, maxHeight: '250px' }"
-              @keyup.enter="handleFoodEnter"
+              :menu-attach-target="props.menuAttachTarget"
             >
               <template v-if="foodError" #prepend-inner>
                 <v-tooltip location="bottom">
@@ -135,21 +122,7 @@
                   </span>
                 </v-tooltip>
               </template>
-              <template #no-data>
-                <div class="caption text-center pb-2">
-                  {{ $t("recipe.press-enter-to-create") }}
-                </div>
-              </template>
-              <template #append-item>
-                <div v-if="showCreateFood" class="px-2">
-                  <BaseButton
-                    block
-                    size="small"
-                    @click="createAssignFood()"
-                  />
-                </div>
-              </template>
-            </v-autocomplete>
+            </RecipeIngredientFoodPicker>
             <!-- Recipe Input -->
             <v-autocomplete
               v-if="state.isRecipe"
@@ -206,7 +179,8 @@
         </div>
         <RecipeIngredientSubstitutionEditor
           :substitutions="model.substitutions || []"
-          :foods="allFoods"
+          :foods="foodStore.store.value"
+          allow-create
           :menu-attach-target="props.menuAttachTarget"
           @add="addSubstitution"
           @delete="deleteSubstitution"
@@ -218,14 +192,15 @@
 </template>
 
 <script setup lang="ts">
-import { useNuxtApp } from "#app";
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { usePublicExploreApi, useUserApi } from "~/composables/api";
 import { useRecipeSearch } from "~/composables/recipes/use-recipe-search";
-import { useFoodData, useFoodStore, useUnitData, useUnitStore } from "~/composables/store";
+import { useFoodStore, useUnitData, useUnitStore } from "~/composables/store";
 import { useSearch } from "~/composables/use-search";
+import RecipeIngredientFoodPicker from "./RecipeIngredientFoodPicker.vue";
 import RecipeIngredientSubstitutionEditor from "~/components/Domain/Recipe/RecipeIngredientSubstitutionEditor.vue";
+import type { ButtonOption } from "~/components/global/BaseMenu.vue";
 import type { RecipeIngredient } from "~/lib/api/types/recipe";
 
 // defineModel replaces modelValue prop
@@ -286,15 +261,11 @@ const { $globals } = useNuxtApp();
 
 const state = reactive({
   showTitle: false,
-  showSubstitutions: false,
   isRecipe: props.isRecipe,
 });
 
-// an ingredient that arrives with a title or substitutions shows them without being toggled on,
-// so what the menu entries act on is this, not the flag on its own -- otherwise the first press
-// is a no-op and the second one is the destructive half of a toggle nobody saw move
 const titleVisible = computed(() => !!model.value.title || state.showTitle);
-const substitutionsVisible = computed(() => !!model.value.substitutions?.length || state.showSubstitutions);
+const substitutionsVisible = computed(() => !!model.value.substitutions?.length);
 
 const contextMenuOptions = computed(() => {
   // these entries clear what they hide, so they name the action instead of saying "toggle"
@@ -335,7 +306,7 @@ const contextMenuOptions = computed(() => {
 });
 
 const btns = computed(() => {
-  const out = [
+  const out: ButtonOption[] = [
     {
       icon: $globals.icons.dotsVertical,
       text: i18n.t("general.menu"),
@@ -350,7 +321,6 @@ const btns = computed(() => {
     icon: $globals.icons.delete,
     text: i18n.t("general.delete"),
     event: "delete",
-    children: undefined,
     disabled: props.deleteDisabled,
   });
   return out;
@@ -358,25 +328,6 @@ const btns = computed(() => {
 
 // Foods
 const foodStore = useFoodStore();
-const foodData = useFoodData();
-const foodAutocomplete = ref<HTMLInputElement>();
-const { search: foodSearch, filtered: filteredFoods } = useSearch(foodStore.store);
-
-// the substitution pickers offer every food; unlike the main field they can't create one,
-// since a substitute the user has to invent is what the note is for
-const allFoods = computed(() => foodStore.store.value);
-
-const showCreateFood = computed(() =>
-  !!foodSearch.value
-  && !filteredFoods.value.some((f: any) => (f.name ?? "").toLowerCase() === foodSearch.value.toLowerCase()),
-);
-
-async function createAssignFood() {
-  foodData.data.name = foodSearch.value;
-  model.value.food = await foodStore.actions.createOne(foodData.data) || undefined;
-  foodData.reset();
-  foodAutocomplete.value?.blur();
-}
 
 // Recipes
 const route = useRoute();
@@ -435,19 +386,15 @@ function clearOptional() {
 
 function addSubstitution() {
   model.value.substitutions = [...(model.value.substitutions || []), { substituteFoodId: null, note: "" }];
-  state.showSubstitutions = true;
 }
 
 function deleteSubstitution(index: number) {
   model.value.substitutions?.splice(index, 1);
-  // removing the last row leaves the section open; the user is still working in it
-  state.showSubstitutions = true;
 }
 
 function toggleSubstitutions() {
   if (substitutionsVisible.value) {
     model.value.substitutions = [];
-    state.showSubstitutions = false;
   }
   else {
     addSubstitution();
@@ -472,16 +419,6 @@ function handleUnitEnter() {
     || !model.value.unit.name.includes(unitSearch.value)
   ) {
     createAssignUnit();
-  }
-}
-
-function handleFoodEnter() {
-  if (
-    model.value.food === undefined
-    || model.value.food === null
-    || !model.value.food.name.includes(foodSearch.value)
-  ) {
-    createAssignFood();
   }
 }
 
