@@ -43,12 +43,39 @@
               hide-details
               inset
               density="compact"
-              :style="$vuetify.display.mdAndDown ? '' : 'flex: 3 0 50px;'"
+              :style="$vuetify.display.mdAndDown ? '' : showRange ? 'flex: 1 0 80px;' : 'flex: 3 0 100px;'"
+              :control-variant="showRange ? 'hidden' : 'default'"
+              :label="showRange ? $t('recipe.minimum-quantity') : undefined"
               :placeholder="$t('recipe.quantity')"
               :autofocus="autofocusQuantity"
               @keypress="quantityFilter"
               @update:focused="onQuantityFocused"
             />
+            <v-number-input
+              v-if="showRange"
+              v-model="model.quantityMax"
+              variant="filled"
+              :precision="null"
+              :min="0"
+              control-variant="hidden"
+              density="compact"
+              hide-details="auto"
+              :style="$vuetify.display.mdAndDown ? '' : 'flex: 1 0 80px;'"
+              :label="$t('recipe.maximum-quantity')"
+              :validation-value="`${model.quantity}-${model.quantityMax}`"
+              :rules="[validateRange]"
+              @keypress="quantityFilter"
+            />
+            <v-btn
+              variant="text"
+              color="primary"
+              size="small"
+              class="align-self-center"
+              :aria-pressed="showRange"
+              @click="toggleRange"
+            >
+              {{ $t(showRange ? 'recipe.remove-range' : 'recipe.add-range') }}
+            </v-btn>
             <v-autocomplete
               ref="unitAutocomplete"
               v-model="model.unit"
@@ -56,7 +83,7 @@
               auto-select-first
               hide-details
               density="compact"
-              :style="$vuetify.display.mdAndDown ? '' : 'flex: 4 0 50px;'"
+              :style="$vuetify.display.mdAndDown ? '' : 'flex: 4 0 110px;'"
               variant="filled"
               return-object
               :items="filteredUnits"
@@ -263,6 +290,21 @@ const state = reactive({
   showTitle: false,
   isRecipe: props.isRecipe,
 });
+
+const showRange = ref(model.value.quantityMax != null);
+function validateRange() {
+  const minimum = Number((model.value.quantity ?? 0).toFixed(3));
+  const maximum = Number((model.value.quantityMax ?? 0).toFixed(3));
+  return (minimum > 0 && maximum > minimum && Number.isFinite(maximum))
+    || i18n.t("recipe.invalid-quantity-range");
+}
+
+function toggleRange() {
+  showRange.value = !showRange.value;
+  if (!showRange.value) {
+    model.value.quantityMax = null;
+  }
+}
 
 const titleVisible = computed(() => !!model.value.title || state.showTitle);
 const substitutionsVisible = computed(() => !!model.value.substitutions?.length);

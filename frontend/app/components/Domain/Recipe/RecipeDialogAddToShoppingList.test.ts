@@ -62,6 +62,16 @@ describe("shopping list substitutions", () => {
     addRecipes.mockResolvedValue({});
   });
 
+  test("previews the maximum and submits both unscaled bounds", async () => {
+    const ingredient = { food: broth, quantity: 2, quantityMax: 3 };
+    const wrapper = await open([ingredient]);
+    expect(wrapper.get("input").attributes("aria-label")).toBe("3 broth");
+    await wrapper.get(".submit").trigger("click");
+    expect(addRecipes).toHaveBeenCalledWith(list.id, [expect.objectContaining({
+      recipeIngredients: [expect.objectContaining({ quantity: 2, quantityMax: 3 })],
+    })]);
+  });
+
   test("skips food requests when there are no food-backed alternatives", async () => {
     await open([{ food: stock }, { food: broth, substitutions: [{ note: "water" }] }]);
     expect(getAll).not.toHaveBeenCalled();

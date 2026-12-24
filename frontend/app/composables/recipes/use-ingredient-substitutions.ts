@@ -129,6 +129,7 @@ export function buildSubstitutedIngredient(
     food: null,
     unit: null,
     quantity: 0,
+    quantityMax: null,
     note: substitution.note || "",
     substitutions: [],
   };

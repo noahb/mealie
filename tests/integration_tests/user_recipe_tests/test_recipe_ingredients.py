@@ -232,3 +232,25 @@ def test_ingredient_display(
     expected_display_value = " ".join(c for c in expected_components if c)
     ingredient = RecipeIngredient(quantity=quantity, unit=unit, food=food, note=note)
     assert ingredient.display == expected_display_value
+
+
+@pytest.mark.parametrize(
+    ("minimum", "maximum"), [(None, 2), (0, 2), (-1, 2), (3, 2), (2, 2), (1.0001, 1.0002), (1, float("inf"))]
+)
+def test_invalid_ingredient_range(minimum: float | None, maximum: float) -> None:
+    with pytest.raises(ValueError, match="quantity_max"):
+        RecipeIngredient(quantity=minimum, quantity_max=maximum)
+
+
+def test_ingredient_range_display() -> None:
+    ingredient = RecipeIngredient.model_validate(
+        {
+            "quantity": 0.5,
+            "quantityMax": 1.5,
+            "unit": {"name": "cup", "pluralName": "cups", "fraction": True},
+            "food": {"name": "milk"},
+            "note": "warm",
+        }
+    )
+    assert ingredient.display == "¹/₂–1 ¹/₂ cups milk warm"
+    assert RecipeIngredient.model_validate({"quantity": 2, "quantityMax": ""}).quantity_max is None

@@ -2,6 +2,12 @@ import type { RecipeDraft, RecipeIngredient } from "~/lib/api/types/recipe";
 
 type Recipe = Pick<RecipeDraft, "id" | "name" | "recipeIngredient">;
 
+export function shoppingListPreview(ingredient: RecipeIngredient): RecipeIngredient {
+  return ingredient.quantityMax == null
+    ? ingredient
+    : { ...ingredient, quantity: ingredient.quantityMax, quantityMax: null };
+}
+
 interface RecipeSection<T> {
   recipeId: string;
   recipeName: string;
@@ -53,7 +59,7 @@ export function shoppingListRecipeSections<T>(
     // Each occurrence also contributes its scale to all descendants.
     for (const ingredient of recipe.recipeIngredient) {
       if (ingredient.referencedRecipe) {
-        addRecipe(ingredient.referencedRecipe, scale * (ingredient.quantity || 1), optional || !!ingredient.optional, recipe);
+        addRecipe(ingredient.referencedRecipe, scale * (ingredient.quantityMax ?? (ingredient.quantity || 1)), optional || !!ingredient.optional, recipe);
       }
     }
   }

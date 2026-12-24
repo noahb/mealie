@@ -202,7 +202,9 @@ async function processIngredient() {
     // ts-ignore because data will likely change significantly once I figure out how to return results
     // for the parser. For now we'll leave it like this
     properties.comment.value = data.ingredient.note || "";
-    properties.quantity.value = data.ingredient.quantity || "";
+    properties.quantity.value = data.ingredient.quantityMax == null
+      ? data.ingredient.quantity || ""
+      : `${data.ingredient.quantity}–${data.ingredient.quantityMax}`;
     properties.unit.value = data.ingredient?.unit?.name || "";
     properties.food.value = data.ingredient?.food?.name || "";
 

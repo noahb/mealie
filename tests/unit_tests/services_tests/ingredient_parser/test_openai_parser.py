@@ -447,3 +447,18 @@ def test_openai_parser_optional_flag(unique_local_group_id: UUID4):
 
     assert optional_parsed.ingredient.optional is True
     assert required_parsed.ingredient.optional is False
+
+
+def test_openai_ingredient_ranges(unique_local_group_id: UUID4) -> None:
+    from mealie.services.parser_services.openai.parser import OpenAIParser
+
+    with session_context() as session:
+        parser = cast(
+            OpenAIParser, get_parser(RegisteredParser.openai, unique_local_group_id, session, get_locale_provider())
+        )
+        result = parser._convert_ingredient("2-3 eggs", OpenAIIngredient(quantity=2, quantity_max=3, food="eggs"))
+        invalid = parser._convert_ingredient("3-2 eggs", OpenAIIngredient(quantity=3, quantity_max=2, food="eggs"))
+    assert result.ingredient.quantity == 2
+    assert result.ingredient.quantity_max == 3
+    assert invalid.ingredient.note == "3-2 eggs"
+    assert invalid.confidence.average == 0

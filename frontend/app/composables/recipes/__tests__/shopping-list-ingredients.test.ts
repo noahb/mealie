@@ -20,6 +20,12 @@ function buildIngredient(ingredient: RecipeIngredient, parentOptional: boolean) 
 }
 
 describe("shopping list recipe sections", () => {
+  test("uses the upper batch count of a linked recipe", () => {
+    const recipe = { id: "pasta", recipeIngredient: [{ referencedRecipe: sauce, quantity: 1, quantityMax: 2 }] };
+    const sections = shoppingListRecipeSections([{ recipe, scale: 2 }], buildIngredient);
+    expect(sections.find(section => section.recipeId === sauce.id)?.recipeScale).toBe(4);
+  });
+
   test.each([true, false])("keeps required and optional portions separate (optional first: %s)", (optionalFirst) => {
     const recipes = [
       { recipe: parent("pasta", false, 2), scale: 3 },

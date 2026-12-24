@@ -196,9 +196,24 @@ export function useUnitConversion() {
       return ingredient;
     }
 
-    const magnitude = quantity * standardQuantity * standard.base;
+    const factor = standardQuantity * standard.base * scale;
     const rungs = UNIT_SYSTEMS[system][standard.dimension];
-    const { rung, quantity: displayed } = roundToRung(rungs, magnitude * scale);
+    const { rung, quantity: displayed } = roundToRung(rungs, (ingredient.quantityMax ?? quantity) * factor);
+
+    if (ingredient.quantityMax != null) {
+      // Keep both endpoints in the same unit, even across a unit threshold.
+      const value = quantity * factor / rung.base;
+      const lower = rung.fraction ? roundFraction(value) ?? finestFraction(value) : roundDecimal(value);
+      if (lower >= displayed) {
+        return ingredient;
+      }
+      return {
+        ...ingredient,
+        quantity: lower / scale,
+        quantityMax: displayed / scale,
+        unit: unitFromRung(rung),
+      };
+    }
 
     return {
       ...ingredient,

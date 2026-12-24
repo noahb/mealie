@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import datetime
 import enum
+import math
 from enum import StrEnum
 from fractions import Fraction
 from typing import Any, ClassVar
 from uuid import UUID, uuid4
 
-from pydantic import UUID4, ConfigDict, Field, field_validator, model_validator
+from pydantic import UUID4, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.orm.interfaces import LoaderOption
 
@@ -351,14 +352,16 @@ class RecipeIngredientBase(MealieModel):
         else:
             return v
 
-    def _format_quantity_for_display(self) -> str:
-        """How the quantity should be displayed"""
+    @property
+    def upper_quantity(self) -> float | None:
+        return self.quantity
 
+    def _format_quantity_for_display(self, quantity: float) -> str:
         qty: float | Fraction
 
         # decimal
         if self.unit and not self.unit.fraction:
-            qty = round(self.quantity or 0, INGREDIENT_QTY_PRECISION)
+            qty = round(quantity, INGREDIENT_QTY_PRECISION)
             if qty.is_integer():
                 return str(int(qty))
 
@@ -366,7 +369,7 @@ class RecipeIngredientBase(MealieModel):
                 return str(qty)
 
         # fraction
-        qty = Fraction(self.quantity or 0).limit_denominator(MAX_INGREDIENT_DENOMINATOR)
+        qty = Fraction(quantity).limit_denominator(MAX_INGREDIENT_DENOMINATOR)
         if qty.denominator == 1:
             return str(qty.numerator)
 
@@ -374,10 +377,8 @@ class RecipeIngredientBase(MealieModel):
             return display_fraction(qty)
 
         # convert an improper fraction into a mixed fraction (e.g. 11/4 --> 2 3/4)
-        whole_number = 0
-        while qty.numerator > qty.denominator:
-            whole_number += 1
-            qty -= 1
+        whole_number = int(qty)
+        qty -= whole_number
 
         return f"{whole_number} {display_fraction(qty)}"
 
@@ -385,7 +386,7 @@ class RecipeIngredientBase(MealieModel):
         if not self.unit:
             return ""
 
-        use_plural = self.quantity and self.quantity > 1
+        use_plural = self.upper_quantity and self.upper_quantity > 1
         unit_val = ""
         if self.unit.use_abbreviation:
             if use_plural:
@@ -405,7 +406,7 @@ class RecipeIngredientBase(MealieModel):
         if not self.food:
             return ""
 
-        if self.quantity and self.quantity <= 1:
+        if self.upper_quantity and self.upper_quantity <= 1:
             use_plural = False
         else:
             match plural_handling:
@@ -435,7 +436,13 @@ class RecipeIngredientBase(MealieModel):
         components: list[str] = []
 
         if self.quantity:
-            components.append(self._format_quantity_for_display())
+            lower = self._format_quantity_for_display(self.quantity)
+            if self.upper_quantity and self.upper_quantity != self.quantity:
+                upper = self._format_quantity_for_display(self.upper_quantity)
+                if lower == upper:
+                    lower, upper = str(self.quantity), str(self.upper_quantity)
+                lower = f"{lower}–{upper}"
+            components.append(lower)
 
         if self.quantity and self.unit:
             components.append(self._format_unit_for_display())
@@ -459,6 +466,7 @@ class RecipeIngredient(RecipeIngredientBase):
 
     # kept off RecipeIngredientBase: its only other subclass is ShoppingListItemBase, which has
     # nowhere to store these, so inheriting them would advertise fields that are always empty
+    quantity_max: NoneFloat = None
     optional: bool = False
     substitutions: list[RecipeIngredientSubstitution] = []
 
@@ -478,16 +486,36 @@ class RecipeIngredient(RecipeIngredientBase):
     def ensure_reference_id(cls, value) -> UUID:
         return value or uuid4()
 
-    @field_validator("quantity", mode="before")
+    @property
+    def upper_quantity(self) -> float | None:
+        return self.quantity_max if self.quantity_max is not None else self.quantity
+
+    @field_validator("quantity", "quantity_max")
     @classmethod
-    def validate_quantity(cls, value) -> NoneFloat:
+    def round_quantity(cls, value: float | None) -> float | None:
+        if value is None:
+            return None
+        if not math.isfinite(value):
+            raise ValueError("Quantity must be finite")
+        return round(value, INGREDIENT_QTY_PRECISION)
+
+    @field_validator("quantity_max")
+    @classmethod
+    def validate_range(cls, value: float | None, info: ValidationInfo) -> float | None:
+        if value is not None:
+            minimum = info.data.get("quantity")
+            if minimum is None or not 0 < minimum < value:
+                raise ValueError("A range requires a positive minimum and a greater, finite maximum")
+        return value
+
+    @field_validator("quantity", "quantity_max", mode="before")
+    @classmethod
+    def validate_quantity(cls, value: Any) -> Any:
         """
         Sometimes the frontend UI will provide an empty string as a "null" value because of the default
         bindings in Vue. This validator will ensure that the quantity is set to None if the value is an
         empty string.
         """
-        if isinstance(value, float):
-            return round(value, INGREDIENT_QTY_PRECISION)
         if value is None or value == "":
             return None
         return value

@@ -1,3 +1,4 @@
+import math
 from abc import ABC, abstractmethod
 
 from pydantic import UUID4, BaseModel
@@ -8,14 +9,32 @@ from mealie.lang.providers import Translator
 from mealie.repos.all_repositories import get_repositories
 from mealie.repos.repository_factory import AllRepositories
 from mealie.schema.recipe.recipe_ingredient import (
+    INGREDIENT_QTY_PRECISION,
+    IngredientConfidence,
     IngredientFoodCreate,
     IngredientFoodOut,
     IngredientUnitCreate,
     IngredientUnitOut,
     ParsedIngredient,
+    RecipeIngredient,
 )
 from mealie.schema.response.pagination import PaginationQuery
 from mealie.services.matching import find_match
+
+
+def valid_range(lower: float | None, upper: float) -> bool:
+    if lower is None or not 0 < lower <= upper or not math.isfinite(upper):
+        return False
+    minimum = round(lower, INGREDIENT_QTY_PRECISION)
+    return minimum > 0 and (lower == upper or minimum < round(upper, INGREDIENT_QTY_PRECISION))
+
+
+def needs_review(text: str) -> ParsedIngredient:
+    return ParsedIngredient(
+        input=text,
+        ingredient=RecipeIngredient(original_text=text, note=text),
+        confidence=IngredientConfidence(quantity=0, average=0),
+    )
 
 
 class DataMatcher:

@@ -156,7 +156,11 @@ def content_with_meta(group_slug: str, recipe: RecipeOut) -> str:
         if ing.quantity:
             # Keep decimals machine-readable, even for units displayed as fractions.
             quantity = int(ing.quantity) if ing.quantity.is_integer() else ing.quantity
-            components.append(str(quantity))
+            text = str(quantity)
+            if ing.quantity_max is not None:
+                maximum = int(ing.quantity_max) if ing.quantity_max.is_integer() else ing.quantity_max
+                text += f"-{maximum}"
+            components.append(text)
         if ing.unit:
             components.append(ing._format_unit_for_display())
         if ing.food:

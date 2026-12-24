@@ -28,6 +28,15 @@ from tests.utils.factories import build_recipe
             "200 g Lauch, in feinen Streifen",
         ),
         ({"quantity": 2, "food": {"name": "Ei"}}, "2 Ei"),
+        (
+            {
+                "quantity": 0.5,
+                "quantityMax": 2,
+                "unit": {"name": "cup", "pluralName": "cups", "fraction": True},
+                "food": {"name": "milk"},
+            },
+            "0.5-2 cups milk",
+        ),
         ({"quantity": 0.5, "unit": {"name": "cup", "fraction": True}, "food": {"name": "milk"}}, "0.5 cup milk"),
         ({"quantity": 2, "unit": {"name": "cup", "pluralName": "cups"}, "food": {"name": "milk"}}, "2 cups milk"),
         (

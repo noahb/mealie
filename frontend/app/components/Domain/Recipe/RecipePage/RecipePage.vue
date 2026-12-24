@@ -56,9 +56,9 @@
           <div>
             <RecipePageEditorToolbar v-if="isEditForm" v-model="recipe" />
           </div>
-          <div>
-            <RecipePageIngredientEditor v-if="isEditForm" v-model="recipe" />
-          </div>
+          <v-form v-if="isEditForm" ref="ingredientForm" @submit.prevent>
+            <RecipePageIngredientEditor v-model="recipe" />
+          </v-form>
           <div>
             <RecipePageScale v-model="scale" :recipe="recipe" />
           </div>
@@ -465,10 +465,12 @@ watch(isParsing, () => {
  * Recipe Save Delete
  */
 
+const ingredientForm = ref<VForm | null>(null);
 const instructionForm = ref<VForm | null>(null);
 
 async function saveRecipe() {
   if (isEditForm.value) {
+    if (ingredientForm.value && !(await ingredientForm.value.validate()).valid) return;
     const { valid } = (await instructionForm.value?.validate()) ?? { valid: false };
     if (!valid) return;
   }
