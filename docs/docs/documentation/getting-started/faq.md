@@ -72,7 +72,7 @@
 
     Mealie scales all the measurements together. The shopping list counts only the first measurement and its extra amounts. It combines compatible units and keeps separate items for other units.
 
-    Enter these measurements manually. Mealie leaves numbers in notes unchanged.
+    The Natural Language Processor and AI Parser can also read measurements such as `1 cup plus 2 tbsp (134 g) flour`. Check the amounts before saving. Extra units must already exist in your group. Numbers left in notes do not scale. Parsing again keeps any measurements you have edited.
 
 ??? question "Why Link Ingredients to a Recipe Step?"
 

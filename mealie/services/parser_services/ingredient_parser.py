@@ -9,7 +9,7 @@ from pydantic import UUID4
 from sqlalchemy.orm import Session
 
 if TYPE_CHECKING:
-    from ingredient_parser.dataclasses import IngredientAmount
+    from ingredient_parser.dataclasses import IngredientAmount, LabelledToken
     from ingredient_parser.dataclasses import ParsedIngredient as IngredientParserParsedIngredient
 
 from mealie.core.root_logger import get_logger
@@ -25,6 +25,7 @@ from mealie.schema.recipe.recipe_ingredient import (
     RecipeIngredientSubstitution,
     RegisteredParser,
 )
+from mealie.services.parser_services.measurements import amount_notes, nlp_measurements, review_measurement
 
 from . import brute
 from ._base import ABCIngredientParser
@@ -201,26 +202,30 @@ class NLPParser(ABCIngredientParser):
 
         return substitutions
 
-    def _convert_ingredient(self, ingredient: IngredientParserParsedIngredient) -> ParsedIngredient:
+    def _convert_ingredient(
+        self, ingredient: IngredientParserParsedIngredient, tokens: list[LabelledToken]
+    ) -> ParsedIngredient:
         from ingredient_parser.dataclasses import CompositeIngredientAmount
 
         ing_parts: list[_IngredientPart] = []
 
-        for amount, ing_name in zip_longest(ingredient.amount, ingredient.name, fillvalue=None):
+        parsed_amounts = nlp_measurements(ingredient, tokens, self.data_matcher)
+        amounts = ingredient.amount[:1] if parsed_amounts else ingredient.amount
+        for amount, ing_name in zip_longest(amounts, ingredient.name, fillvalue=None):
             if amount and not ing_name and ing_parts:
                 # an amount with no name is another measurement of the primary ingredient
                 # (e.g. the "(42g)" in "3 tablespoons (42g) water"), not an alternative ingredient
-                if isinstance(amount, CompositeIngredientAmount):
-                    ing_parts[0].extra_amounts.extend(amount.amounts)
-                else:
-                    ing_parts[0].extra_amounts.append(amount)
+                ing_parts[0].extra_amounts.extend(amount_notes(amount))
                 continue
 
             part = _IngredientPart()
 
             if amount:
                 if isinstance(amount, CompositeIngredientAmount):
-                    part.extra_amounts = list(amount.amounts[1:])
+                    if amount.subtractive:
+                        return review_measurement(ingredient.sentence)
+                    if not parsed_amounts:
+                        part.extra_amounts = amount_notes(amount, skip_primary=True)
                     amount = amount.amounts[0]
 
                 part.qty, part.qty_conf = self._extract_quantity(amount)
@@ -251,6 +256,8 @@ class NLPParser(ABCIngredientParser):
             confidences.append(primary.food_conf)
         if note:
             confidences.append(note_conf)
+        if parsed_amounts:
+            confidences.extend(parsed_amounts.confidences)
         if len(ing_parts) > 1:
             confidences.extend([part.avg_conf for part in ing_parts[1:]])
 
@@ -259,8 +266,7 @@ class NLPParser(ABCIngredientParser):
             if not i:
                 ing_note = note
             elif part.extra_amounts:
-                # TODO: handle extra amounts when we add support for them
-                # For now, just add them as a note ("and amt_1, and amt_2, and ...")
+                # A substitution only has a food and note. Preserve its quantities as text.
                 ing_note = ", ".join(self.t("recipe.and-amount", amount=a.text) for a in part.extra_amounts)
             else:
                 ing_note = None
@@ -268,6 +274,8 @@ class NLPParser(ABCIngredientParser):
                 RecipeIngredient(
                     quantity=part.qty,
                     unit=IngredientUnitCreate(name=part.unit) if part.unit else None,
+                    additional_amounts=parsed_amounts.additional if not i and parsed_amounts else [],
+                    equivalents=parsed_amounts.equivalents if not i and parsed_amounts else [],
                     food=IngredientFoodCreate(name=part.food) if part.food else None,
                     note=ing_note,
                 )
@@ -295,7 +303,7 @@ class NLPParser(ABCIngredientParser):
         return self.find_ingredient_match(parsed_ingredient)
 
     async def parse_one(self, ingredient_string: str) -> ParsedIngredient:
-        from ingredient_parser import parse_ingredient
+        from ingredient_parser import inspect_parser
 
         database_units = {}
         for ingredient_unit in self.data_matcher.units_by_id.values():
@@ -307,8 +315,9 @@ class NLPParser(ABCIngredientParser):
                 plural_abbr = ingredient_unit.plural_abbreviation or ingredient_unit.abbreviation
                 database_units[plural_abbr] = ingredient_unit.abbreviation
 
-        parsed_ingredient = parse_ingredient(ingredient_string, custom_units=database_units)
-        return self._convert_ingredient(parsed_ingredient)
+        # Keep the tokens that starting_index refers to, including parentheses and "+".
+        result = inspect_parser(ingredient_string, custom_units=database_units)
+        return self._convert_ingredient(result.PostProcessor.parsed, result.PostProcessor.tokens)
 
     async def parse(self, ingredients: list[str]) -> list[ParsedIngredient]:
         return [await self.parse_one(ingredient) for ingredient in ingredients]

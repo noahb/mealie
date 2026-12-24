@@ -6,7 +6,7 @@ import type { ParsedIngredient, RecipeIngredient } from "~/lib/api/types/recipe"
 import { uuid4 } from "../../use-utils";
 import { ParseStep, useParseIngredientsDialog } from "../use-parse-ingredients-dialog";
 import type { Parser } from "~/lib/api/user/recipes/recipe";
-import { makeRecipe } from "~/tests/factories";
+import { makeIngredientUnit, makeRecipe } from "~/tests/factories";
 import { i18n } from "~/tests/setup";
 
 (global as any).uuid4 = uuid4;
@@ -78,7 +78,7 @@ vi.mock("~/composables/store", async (importOriginal) => {
   };
 });
 
-const wrapper = (ingredients: MaybeRefOrGetter<NoUndefinedField<RecipeIngredient>[]> = [{}, { referencedRecipe: {} }] as NoUndefinedField<RecipeIngredient>[]) => {
+const wrapper = (ingredients: MaybeRefOrGetter<RecipeIngredient[]> = [{}, { referencedRecipe: {} }] as NoUndefinedField<RecipeIngredient>[]) => {
   const TestComponent = defineComponent({
     template: "<div />",
     props: {},
@@ -396,6 +396,56 @@ describe("useParseIngredientsDialog", () => {
     expect(onSave).toHaveBeenCalled();
   });
   describe("parseIngredients", () => {
+    test("keeps existing measurements in place and edits a copy until save", async () => {
+      const amount = { quantity: 3, unit: makeIngredientUnit({ id: "tbsp", name: "tablespoon" }) };
+      const original: RecipeIngredient[] = [
+        { note: "1 egg" },
+        { referenceId: "flour", quantity: 1, additionalAmounts: [amount], originalText: "1 cup flour" },
+        { referenceId: "water", quantity: 2, equivalents: [{ amounts: [amount] }] },
+        { note: "salt" },
+      ];
+      mockParseIngredients.mockResolvedValueOnce({ data: [
+        { ingredient: { referenceId: "egg" } },
+        { ingredient: { referenceId: "salt" } },
+      ] });
+      const wrapped = wrapper(original);
+      await wrapped.vm.parseIngredients();
+      expect(mockParseIngredients.mock.calls[0]![1]).toHaveLength(2);
+      const parsed = wrapped.vm.parsedIngs.map(row => row.ingredient);
+      expect(parsed.map(ing => ing.referenceId)).toEqual(["egg", "flour", "water", "salt"]);
+      expect(parsed.slice(1, 3)).toEqual(original.slice(1, 3));
+      parsed[1]!.additionalAmounts!.splice(0, 1);
+      expect(original[1]!.additionalAmounts).toEqual([amount]);
+    });
+
+    test("does not call the parser for a recipe with only structured measurements", async () => {
+      const original: RecipeIngredient[] = [{ quantity: 1, equivalents: [{ amounts: [{ quantity: 120, unit: makeIngredientUnit({ id: "g" }) }] }] }];
+      const wrapped = wrapper(original);
+      await wrapped.vm.parseIngredients();
+      expect(mockParseIngredients).not.toHaveBeenCalled();
+      expect(wrapped.vm.parsedIngs.map(row => row.ingredient)).toEqual(original);
+    });
+
+    test("reviews an extra amount left in the note even with high confidence", async () => {
+      mockParseIngredients.mockResolvedValueOnce({
+        data: [{ ingredient: { quantity: 1, note: "(+ 2 tbsp)" }, confidence: { average: 0.99 } }],
+      });
+      const wrapped = wrapper([{ note: "1 cup plus 2 tbsp flour" }]);
+      await wrapped.vm.parseIngredients();
+      expect(wrapped.vm.ingredientsToReviewCount).toBe(1);
+    });
+
+    test("keeps measurements from the parser through review and save", async () => {
+      const amount = { quantity: 120, unit: { id: "g", name: "gram" } };
+      const ingredient = { quantity: 1, equivalents: [{ amounts: [amount] }] };
+      mockParseIngredients.mockResolvedValueOnce({ data: [{ ingredient, confidence: { average: 0.6 } }] });
+      const wrapped = wrapper([{ note: "1 cup (120 g) flour" }]);
+      await wrapped.vm.parseIngredients();
+      expect(wrapped.vm.currentIng?.ingredient.equivalents).toEqual(ingredient.equivalents);
+      wrapped.vm.saveIngs();
+      expect(onSave).toHaveBeenCalledWith([expect.objectContaining(ingredient)]);
+    });
+
     test("parses ingredients", async () => {
       const wrapped = wrapper();
       const { state, parseIngredients } = wrapped.vm;

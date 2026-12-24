@@ -202,7 +202,7 @@
         />
       </div>
       <RecipeIngredientMeasurements
-        v-if="!state.isRecipe && enableContextMenu && (model.quantity || hasMeasurements)"
+        v-if="!state.isRecipe && (model.quantity || hasMeasurements)"
         v-model="model"
       />
       <slot name="before-divider" />

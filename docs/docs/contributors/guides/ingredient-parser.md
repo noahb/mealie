@@ -20,14 +20,16 @@ The Natural Language Processor uses the [ingredient-parser](https://github.com/s
 
 1. It gives the names and abbreviations of the group's units to the package as custom units.
 2. It uses the first amount as the quantity and the unit.
-3. It puts the size, preparation, comment, and purpose into the note. It puts other amounts at the start of the note.
+3. It puts the size, preparation, comment, and purpose into the note. It keeps unrecognized extra amounts in the note.
 4. It changes alternative ingredients (for example "stock or broth") into substitutions.
 
 If the package reads an ingredient sentence incorrectly, report the problem to the [ingredient-parser project](https://github.com/strangetom/ingredient-parser/issues). If Mealie changes a correct result into an incorrect one, change `NLPParser` in Mealie.
 
 ## Multiple measurements in the recipe API
 
-The recipe editor accepts multiple measurements for one ingredient. The parsers still put extra amounts in the note.
+The recipe editor accepts multiple measurements for one ingredient. The NLP and AI parsers recognize sums and equivalent totals. They resolve extra units against the group's names, abbreviations and aliases. They never calculate an equivalent from a conversion factor.
+
+The NLP parser uses the package's composite amounts for sums such as `1 lb 2 oz`. For separate amounts, it checks the connecting tokens before assigning an amount to an alternative food. A package size such as `2 (14 oz) cans` stays in the note. The AI parser checks that each additional quantity and unit appears in the source. If it cannot verify an amount, the original line goes to review. The Brute Parser does not extract structured measurements.
 
 For `1 cup + 2 tbsp (134 g) flour`, set the primary quantity to 1 and the unit to cup.
 

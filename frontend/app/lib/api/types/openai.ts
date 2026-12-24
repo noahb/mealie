@@ -16,7 +16,16 @@ export interface OpenAIIngredient {
   unit?: string | null;
   food?: string | null;
   note?: string | null;
+  additional_amounts?: OpenAIIngredientAmount[];
+  equivalents?: OpenAIIngredientEquivalent[];
   substitutes?: string[];
+}
+export interface OpenAIIngredientAmount {
+  quantity: number;
+  unit: string;
+}
+export interface OpenAIIngredientEquivalent {
+  amounts: OpenAIIngredientAmount[];
 }
 export interface OpenAIIngredients {
   ingredients?: OpenAIIngredient[];

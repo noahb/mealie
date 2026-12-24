@@ -150,3 +150,30 @@ def test_merge_unit(api_client: TestClient, unique_user: TestUser, measured_reci
     line = recipe["recipeIngredient"][0]
     assert line["additionalAmounts"][0]["unit"]["id"] == target["id"]
     assert line["equivalents"][1]["amounts"][0]["unit"]["id"] == target["id"]
+
+
+def test_parse_and_save_measurements(api_client: TestClient, unique_user: TestUser) -> None:
+    headers = unique_user.token
+    units = {
+        name: unique_user.repos.ingredient_units.create(IngredientUnitSave(group_id=unique_user.group_id, name=name))
+        for name in ("cup", "tablespoon", "gram")
+    }
+    unique_user.repos.ingredient_foods.create(IngredientFoodSave(group_id=unique_user.group_id, name="flour"))
+    source = "1 cup plus 2 tablespoons (134g) flour, sifted"
+    response = api_client.post(
+        api_routes.parser_ingredients, json={"parser": "nlp", "ingredients": [source]}, headers=headers
+    )
+    assert response.status_code == 200, response.text
+    ingredient = response.json()[0]["ingredient"]
+    slug = api_client.post(api_routes.recipes, json={"name": random_string()}, headers=headers).json()
+    url = api_routes.recipes_slug(slug)
+    response = api_client.patch(url, json={"recipeIngredient": [ingredient]}, headers=headers)
+    assert response.status_code == 200, response.text
+    saved = api_client.get(url, headers=headers).json()["recipeIngredient"][0]
+    assert saved["originalText"] == source
+    assert saved["note"] == "sifted"
+    assert saved["unit"]["id"] == str(units["cup"].id)
+    (extra,) = saved["additionalAmounts"]
+    assert (extra["quantity"], extra["unit"]["id"]) == (2, str(units["tablespoon"].id))
+    (equivalent,) = saved["equivalents"][0]["amounts"]
+    assert (equivalent["quantity"], equivalent["unit"]["id"]) == (134, str(units["gram"].id))
