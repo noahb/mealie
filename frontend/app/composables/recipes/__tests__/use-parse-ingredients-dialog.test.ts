@@ -421,6 +421,14 @@ describe("useParseIngredientsDialog", () => {
       expect(state.loadingCount).toBe(0);
       expect(mockParseIngredients).toHaveBeenCalledOnce();
     });
+    test("preserves both manual bounds when the parser returns one number", async () => {
+      mockParseIngredients.mockResolvedValueOnce({ data: [{ ingredient: { quantity: 1 } }] });
+      const range = { quantity: 2, quantityMax: 3, originalText: "1 egg" };
+      const wrapped = wrapper([range] as NoUndefinedField<RecipeIngredient>[]);
+      await wrapped.vm.parseIngredients();
+      expect(wrapped.vm.parsedIngs[0]?.ingredient).toMatchObject(range);
+    });
+
     test("keeps manual optional flags and accepts new optional markers from the parser", async () => {
       mockParseIngredients.mockResolvedValueOnce({
         data: [

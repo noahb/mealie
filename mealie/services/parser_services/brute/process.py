@@ -3,13 +3,14 @@ import unicodedata
 
 from pydantic import BaseModel, ConfigDict
 
-from ..parser_utils import check_char, move_parens_to_end, remove_footnote_markers
+from ..parser_utils import check_char, leading_quantity_range, move_parens_to_end, remove_footnote_markers
 
 
 class BruteParsedIngredient(BaseModel):
     food: str = ""
     note: str = ""
     amount: float = 1.0
+    amount_max: float | None = None
     unit: str = ""
     model_config = ConfigDict(str_strip_whitespace=True)
 
@@ -137,6 +138,14 @@ def parse(ing_str, parser) -> BruteParsedIngredient:
     note = ""
     unit_note = ""
 
+    bounds = leading_quantity_range(ing_str)
+    if bounds:
+        lower, maximum, rest = bounds
+        if not rest:
+            return BruteParsedIngredient(amount=lower, amount_max=maximum)
+        # Keep the unit as a separate token even when it touches the upper bound.
+        ing_str = f"{lower} {rest}"
+
     ing_str = move_parens_to_end(ing_str)
 
     tokens = ing_str.split()
@@ -208,4 +217,10 @@ def parse(ing_str, parser) -> BruteParsedIngredient:
     if unit_note not in note:
         note += " " + unit_note
 
-    return BruteParsedIngredient(food=remove_footnote_markers(ingredient), note=note, amount=amount, unit=unit)
+    return BruteParsedIngredient(
+        food=remove_footnote_markers(ingredient),
+        note=note,
+        amount=amount,
+        unit=unit,
+        amount_max=bounds[1] if bounds else None,
+    )

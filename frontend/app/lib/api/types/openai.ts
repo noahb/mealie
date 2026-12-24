@@ -13,6 +13,7 @@ export interface OpenAICompiledSource {
 }
 export interface OpenAIIngredient {
   quantity?: number | null;
+  quantity_max?: number | null;
   unit?: string | null;
   food?: string | null;
   note?: string | null;

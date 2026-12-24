@@ -10,6 +10,7 @@ class OpenAIIngredient(OpenAIBase):
         0,
         description="The numerical quantity as a whole number or float. Convert fractions to decimals.",
     )
+    quantity_max: float | None = Field(None, description="Upper bound of an explicit quantity range, otherwise null.")
     unit: str | None = Field(
         None,
         description="The unit of measurement, e.g., 'cups', 'lbs', 'teaspoons'.",

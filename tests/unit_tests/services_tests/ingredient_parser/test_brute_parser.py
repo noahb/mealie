@@ -16,6 +16,26 @@ from mealie.schema.recipe.recipe_ingredient import (
 from mealie.services.parser_services import RegisteredParser, get_parser
 
 
+@pytest.mark.parametrize(
+    ("text", "lower", "upper"),
+    [
+        ("1 1/2 to 2 1/2 cups flour", 1.5, 2.5),
+        ("½—1 tsp salt", 0.5, 1),
+        ("1,5–2,5 kg potatoes", 1.5, 2.5),
+        ("1 1/2 cups flour", 1.5, None),
+        ("2 14-oz cans tomatoes", 2, None),
+        ("2 cups stock or water", 2, None),
+    ],
+)
+@pytest.mark.asyncio
+async def test_brute_range_syntax(unique_local_group_id: UUID4, text: str, lower: float, upper: float | None) -> None:
+    with session_context() as session:
+        parser = get_parser(RegisteredParser.brute, unique_local_group_id, session, get_locale_provider())
+        result = await parser.parse_one(text)
+    assert result.ingredient.quantity == lower
+    assert result.ingredient.quantity_max == upper
+
+
 def build_parsed_ing(food: str | None, unit: str | None) -> ParsedIngredient:
     ing = RecipeIngredient(unit=None, food=None)
     if food:

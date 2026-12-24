@@ -32,6 +32,21 @@ describe("parseIngredientText", () => {
     ...overrides,
   });
 
+  test("scales both ends and pluralizes the shared unit from the upper bound", () => {
+    const ranged = createRecipeIngredient({
+      quantity: 0.5, quantityMax: 1, unit: { name: "cup", pluralName: "cups", fraction: true },
+      note: "warm", originalText: "1 cup Item 1",
+    });
+    expect(parseIngredientText(ranged, 2, false)).toBe("1–2 cups Item 1 warm");
+    expect(ingredientToParserString(ranged)).toBe("1/2–1 cup Item 1 warm");
+    expect(parseIngredientText(ranged, 0.5, false)).toBe("1/4–1/2 cup Item 1 warm");
+  });
+
+  test("keeps close decimal bounds distinct", () => {
+    const ranged = createRecipeIngredient({ quantity: 100, quantityMax: 100.1, unit: { name: "g", fraction: false } });
+    expect(parseIngredientText(ranged)).toBe("100–100.1 g Item 1");
+  });
+
   test("adds note section if note present", () => {
     const ingredient = createRecipeIngredient({ note: "custom note" });
 

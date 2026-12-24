@@ -216,6 +216,7 @@ describe("buildSubstitutedIngredient", () => {
 
     const base: RecipeIngredient = {
       quantity: 2,
+      quantityMax: 3,
       unit: { id: "cup-id", name: "cup" },
       food: foodWithSubstitutions(),
       note: "warm",
@@ -228,6 +229,7 @@ describe("buildSubstitutedIngredient", () => {
     );
 
     expect(result.quantity).toStrictEqual(2);
+    expect(result.quantityMax).toBe(3);
     expect(result.unit).toStrictEqual(base.unit);
     expect(result.food).toStrictEqual(brothFull);
     expect(result.note).toStrictEqual("warm, low sodium");
@@ -237,6 +239,7 @@ describe("buildSubstitutedIngredient", () => {
   test("emits a food-less note item for a note-only substitution", () => {
     const base: RecipeIngredient = {
       quantity: 2,
+      quantityMax: 3,
       unit: { id: "cup-id", name: "cup" },
       food: foodWithSubstitutions(),
       note: "warm",
@@ -245,6 +248,7 @@ describe("buildSubstitutedIngredient", () => {
     const result = buildSubstitutedIngredient(base, { note: "water and a bouillon cube" }, new Map());
 
     expect(result.quantity).toStrictEqual(0);
+    expect(result.quantityMax).toBeNull();
     expect(result.unit).toBeNull();
     expect(result.food).toBeNull();
     expect(result.note).toStrictEqual("water and a bouillon cube");

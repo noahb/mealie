@@ -24,6 +24,21 @@ const millilitres = (quantity: number) =>
   ingredient(quantity, { name: "milliliter", standardUnit: "milliliter", standardQuantity: 1 });
 
 describe("convertIngredient", () => {
+  test("uses one unit across a range threshold and applies scale once", () => {
+    const source = { ...ounces(15), quantityMax: 20 };
+    const converted = convertIngredient(source, "metric", 2);
+    expect(converted.unit?.name).toBe("kilogram");
+    expect(converted.quantity! * 2).toBeCloseTo(0.86);
+    expect(converted.quantityMax! * 2).toBeCloseTo(1.15);
+    expect(source.quantityMax).toBe(20);
+    expect(source.quantity).toBe(15);
+  });
+
+  test("retains the original unit if rounding collapses the range", () => {
+    const source = { ...ounces(40), quantityMax: 40.01 };
+    expect(convertIngredient(source, "metric")).toBe(source);
+  });
+
   describe("ingredients that can't be converted", () => {
     const cases: [string, RecipeIngredient][] = [
       ["no unit", ingredient(1, null)],
