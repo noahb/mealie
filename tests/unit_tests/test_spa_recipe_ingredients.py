@@ -56,3 +56,27 @@ def test_recipe_ingredient_jsonld(ingredient: dict, expected: str, monkeypatch: 
     script = soup.find("script", type="application/ld+json")
     assert script is not None
     assert json.loads(script.text)["recipeIngredient"] == [expected]
+
+
+def test_measurement_groups_in_jsonld(monkeypatch: pytest.MonkeyPatch) -> None:
+    from uuid import uuid4
+
+    monkeypatch.setattr(spa, "__contents", "<html><head></head><body></body></html>")
+    recipe = build_recipe(
+        name="Bread",
+        recipe_ingredient=[
+            {
+                "quantity": 1,
+                "unit": {"name": "cup"},
+                "food": {"name": "flour"},
+                "additionalAmounts": [{"quantity": 2, "unit": {"id": uuid4(), "name": "tbsp"}}],
+                "equivalents": [{"amounts": [{"quantity": 134, "unit": {"id": uuid4(), "name": "g"}}]}],
+                "note": "sifted",
+            }
+        ],
+    )
+    script = BeautifulSoup(spa.content_with_meta("home", recipe), "html.parser").find(
+        "script", type="application/ld+json"
+    )
+    assert script is not None
+    assert json.loads(script.text)["recipeIngredient"] == ["1 cup + 2 tbsp (134 g) flour, sifted"]

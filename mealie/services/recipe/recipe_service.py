@@ -650,6 +650,22 @@ class RecipeService(RecipeServiceBase):
         if not self.can_update([recipe.slug]):
             raise exceptions.PermissionDenied("You do not have permission to edit this recipe.")
 
+        # Older clients round-trip the reference id but omit unknown fields. An explicit
+        # empty list clears a collection. Never match by position or food after a reorder.
+        previous = {line.reference_id: line for line in recipe.recipe_ingredient}
+        for line in new_data.recipe_ingredient:
+            saved = previous.get(line.reference_id)
+            if not saved:
+                continue
+            if "additional_amounts" not in line.model_fields_set and saved.additional_amounts:
+                line.additional_amounts = saved.additional_amounts
+            if "equivalents" not in line.model_fields_set and saved.equivalents:
+                line.equivalents = saved.equivalents
+            if (line.additional_amounts or line.equivalents) and (
+                not line.quantity or line.quantity <= 0 or line.referenced_recipe
+            ):
+                raise exceptions.MissingRequiredData("Clear the additional measurements before removing the quantity")
+
         setting_lock = new_data.settings is not None and recipe.settings.locked != new_data.settings.locked
         if setting_lock and not self.can_lock_unlock(recipe):
             raise exceptions.PermissionDenied("You do not have permission to lock/unlock this recipe.")

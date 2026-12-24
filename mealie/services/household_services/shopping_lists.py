@@ -100,6 +100,28 @@ class ShoppingListService:
         for ref in item.recipe_references:
             ref.recipe_quantity *= factor / cast(float, to_unit.standard_quantity)
 
+    def _merge_quantities(
+        self,
+        from_item: ShoppingListItemCreate | ShoppingListItemUpdateBulk,
+        to_item: ShoppingListItemCreate | ShoppingListItemUpdateBulk | ShoppingListItemOut,
+    ) -> None:
+        if from_item.unit_id == to_item.unit_id:
+            to_item.quantity += from_item.quantity
+            return
+
+        from_unit = self._unit_of(from_item)
+        to_unit = self._unit_of(to_item)
+        if from_unit and from_unit.standard_unit and to_unit and to_unit.standard_unit:
+            to_item.quantity, unit = merge_quantity_and_unit(
+                from_item.quantity or 0, from_unit, to_item.quantity or 0, to_unit
+            )
+            self._convert_recipe_quantities(from_item, from_unit, unit)
+            self._convert_recipe_quantities(to_item, to_unit, unit)
+            to_item.unit_id = unit.id
+            to_item.unit = unit
+        else:
+            to_item.quantity += from_item.quantity
+
     def merge_items(
         self,
         from_item: ShoppingListItemCreate | ShoppingListItemUpdateBulk,
@@ -111,21 +133,7 @@ class ShoppingListService:
         Attributes of the `to_item` take priority over the `from_item`, except extras with overlapping keys
         """
 
-        to_item_unit = self._unit_of(to_item)
-        from_item_unit = self._unit_of(from_item)
-        if to_item_unit and to_item_unit.standard_unit and from_item_unit and from_item_unit.standard_unit:
-            merged_qty, merged_unit = merge_quantity_and_unit(
-                from_item.quantity or 0, from_item_unit, to_item.quantity or 0, to_item_unit
-            )
-            self._convert_recipe_quantities(from_item, from_item_unit, merged_unit)
-            self._convert_recipe_quantities(to_item, to_item_unit, merged_unit)
-            to_item.quantity = merged_qty
-            to_item.unit_id = merged_unit.id
-            to_item.unit = merged_unit
-
-        else:
-            # No conversion needed, just sum the quantities
-            to_item.quantity += from_item.quantity
+        self._merge_quantities(from_item, to_item)
 
         if to_item.note != from_item.note:
             to_item.note = " | ".join([note for note in [to_item.note, from_item.note] if note])
@@ -482,6 +490,7 @@ class ShoppingListService:
             recipe_ingredients = recipe.recipe_ingredient
 
         list_items: list[ShoppingListItemCreate] = []
+        pending: list[ShoppingListItemCreate] = []
         for ingredient in recipe_ingredients:
             sub_recipe = ingredient.referenced_recipe
             if sub_recipe is not None and sub_recipe.id is not None:
@@ -529,17 +538,29 @@ class ShoppingListService:
                 ],
             )
 
+            pending.append(new_item)
+            # Each equivalent represents the same whole batch. Only additive terms
+            # need their own quantities and per-batch references before merging.
+            for amount in ingredient.additional_amounts:
+                if amount.unit.id not in self.data_matcher.units_by_id:
+                    raise not_found("Unknown measurement unit")
+                extra = new_item.model_copy(deep=True)
+                extra.quantity = amount.quantity * scale
+                extra.unit_id = amount.unit.id
+                extra.recipe_references[0].recipe_quantity = amount.quantity
+                pending.append(extra)
+
+        for new_item in pending:
             # some recipes have the same ingredient multiple times, so we check to see if we can combine them
             merged = False
             for existing_item in list_items:
-                if not self.can_merge(existing_item, new_item):
+                ref = existing_item.recipe_references[0]
+                if ref.recipe_id != recipe_id or not self.can_merge(existing_item, new_item):
                     continue
 
-                # since this is the same recipe, we combine the quanities, rather than the scales
-                # all items will have exactly one recipe reference
-                if ingredient.quantity:
-                    existing_item.quantity += ingredient.quantity * scale
-                    existing_item.recipe_references[0].recipe_quantity += ingredient.quantity  # type: ignore
+                # Duplicate lines share a scale. Sum their per-batch amounts in the merged unit.
+                self._merge_quantities(new_item, existing_item)
+                ref.recipe_quantity += new_item.recipe_references[0].recipe_quantity
 
                 # merge notes
                 if new_item.note and existing_item.note != new_item.note:

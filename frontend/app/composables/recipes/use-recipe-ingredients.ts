@@ -43,6 +43,7 @@ function useRecipeLink(recipe: RecipeDraft | undefined, groupSlug: string | unde
 type ParsedIngredientText = {
   quantity?: string;
   unit?: string;
+  measurements?: string;
   name?: string;
   note?: string;
 
@@ -131,7 +132,14 @@ export function useIngredientTextParser() {
     const unitName = useUnitName(unit || undefined, usePluralUnit);
     const ingName = referencedRecipe ? referencedRecipe.name || "" : useFoodName(food || undefined, usePluralFood);
 
+    const formatAmount = (amount: RecipeIngredient) => parseIngredientText(amount, scale, includeFormating);
+    const measurements = [
+      ...(ingredient.additionalAmounts ?? []).map(amount => `+ ${formatAmount(amount)}`),
+      ...(ingredient.equivalents ?? []).map(group => `(${group.amounts.map(formatAmount).join(" + ")})`),
+    ].join(" ");
+
     return {
+      measurements: measurements || undefined,
       quantity: returnQty || undefined,
       unit: unitName && quantity ? unitName : undefined,
       name: ingName || undefined,
@@ -141,14 +149,16 @@ export function useIngredientTextParser() {
   };
 
   function parseIngredientText(ingredient: RecipeIngredient, scale = 1, includeFormating = true): string {
-    const { quantity, unit, name, note } = useParsedIngredientText(ingredient, scale, includeFormating);
+    const { quantity, unit, measurements, name, note } = useParsedIngredientText(ingredient, scale, includeFormating);
 
-    return `${quantity || ""} ${unit || ""} ${name || ""} ${note || ""}`.replace(/ {2,}/g, " ").trim();
+    return `${quantity || ""} ${unit || ""} ${measurements || ""} ${name || ""} ${note || ""}`.replace(/ {2,}/g, " ").trim();
   };
 
   function ingredientToParserString(ingredient: RecipeIngredient): string {
     if (ingredient.originalText) {
-      return ingredient.originalText;
+      return ingredient.additionalAmounts?.length || ingredient.equivalents?.length
+        ? parseIngredientText(ingredient, 1, false)
+        : ingredient.originalText;
     }
 
     // If the ingredient has no unit and no food, it's unparsed — the note

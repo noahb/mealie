@@ -25,6 +25,19 @@ The Natural Language Processor uses the [ingredient-parser](https://github.com/s
 
 If the package reads an ingredient sentence incorrectly, report the problem to the [ingredient-parser project](https://github.com/strangetom/ingredient-parser/issues). If Mealie changes a correct result into an incorrect one, change `NLPParser` in Mealie.
 
+## Multiple measurements in the recipe API
+
+The recipe editor accepts multiple measurements for one ingredient. The parsers still put extra amounts in the note.
+
+For `1 cup + 2 tbsp (134 g) flour`, set the primary quantity to 1 and the unit to cup.
+
+- Put the 2 tbsp amount in `additionalAmounts`. The shopping list adds these amounts to the primary quantity.
+- Put the 134 g amount in `equivalents[0].amounts`. Each equivalent describes the full measurement. The shopping list ignores equivalents.
+
+Each amount contains a positive `quantity` and a `unit` object from the group's units. Each equivalent needs at least one amount.
+
+Keep the ingredient's `referenceId` when you edit a recipe. Mealie uses this ID to retain each collection that a client omits. Send an empty array to clear a collection.
+
 ## Testing
 
 The parser tests are in `tests/unit_tests/services_tests/ingredient_parser/`. Each parser has a test file. These tests run in CI with the other tests.

@@ -325,6 +325,8 @@ export interface RecipeIngredient {
   originalText?: string | null;
   substitutions?: RecipeIngredientSubstitution[];
   referenceId?: string;
+  additionalAmounts?: RecipeIngredientAmount[];
+  equivalents?: RecipeIngredientEquivalent[];
 }
 export interface RecipeDraft {
   id?: string | null;
@@ -410,6 +412,13 @@ export interface RecipeIngredientSubstitution {
   substituteFoodId?: string | null;
   note?: string | null;
   substituteFood?: IngredientFoodSummary | null;
+}
+export interface RecipeIngredientAmount {
+  quantity: number;
+  unit: IngredientUnitOut;
+}
+export interface RecipeIngredientEquivalent {
+  amounts: [RecipeIngredientAmount, ...RecipeIngredientAmount[]];
 }
 export interface RecipeCommentCreate {
   recipeId: string;

@@ -8,6 +8,11 @@
     <template v-if="parsedIng.unit">
       {{ parsedIng.unit }}
     </template>
+    <SafeInlineHtml
+      v-if="parsedIng.measurements"
+      class="d-inline ms-1"
+      :html="parsedIng.measurements"
+    />
     <template v-if="parsedIng.note && !parsedIng.name">
       <SafeMarkdown class="text-bold d-inline" :source="parsedIng.note" />
       <RecipeIngredientSubstitutions v-if="showSubstitutions" :ingredient="ingredient" :scale="scale" />

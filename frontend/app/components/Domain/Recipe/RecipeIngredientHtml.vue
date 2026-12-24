@@ -25,7 +25,7 @@ const { useParsedIngredientText } = useIngredientTextParser();
 const baseText = computed(() => {
   if (!ingredient) return "";
   const parsed = useParsedIngredientText(ingredient, scale);
-  return [parsed.quantity, parsed.unit, parsed.name].filter(Boolean).join(" ").trim();
+  return [parsed.quantity, parsed.unit, parsed.measurements, parsed.name].filter(Boolean).join(" ").trim();
 });
 </script>
 

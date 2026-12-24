@@ -61,6 +61,19 @@
     4. Click 'Update'
 
 
+??? question "How do I enter more than one measurement for an ingredient?"
+
+    Enter the first quantity in the recipe editor. Select **Add Measurement** below the ingredient.
+
+    - Choose **Add Amount** for an extra quantity, such as the 2 tbsp in `1 cup + 2 tbsp`.
+    - Choose **Add Equivalent** for another way to measure the full amount, such as `134 g` in `1 cup + 2 tbsp (134 g)`.
+
+    Enter the quantity and select a unit. Select **Save**. To change a measurement, select it again. To remove it, select its × button.
+
+    Mealie scales all the measurements together. The shopping list counts only the first measurement and its extra amounts. It combines compatible units and keeps separate items for other units.
+
+    Enter these measurements manually. Mealie leaves numbers in notes unchanged.
+
 ??? question "Why Link Ingredients to a Recipe Step?"
 
     ### Why Link Ingredients to a Recipe Step?

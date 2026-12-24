@@ -33,6 +33,10 @@ const FINEST_DENOMINATOR = Math.max(...FRACTION_DENOMINATORS);
  * don't store — so anything unrecognized is left alone rather than guessed at.
  */
 function resolveConvertible(ingredient: RecipeIngredient): ConvertibleIngredient | null {
+  // Converting just the first term could duplicate an authored equivalent or mix systems.
+  if (ingredient.additionalAmounts?.length || ingredient.equivalents?.length) {
+    return null;
+  }
   const { quantity, unit } = ingredient;
   if (!quantity || !unit?.standardUnit || !unit.standardQuantity) {
     return null;
