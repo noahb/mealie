@@ -33,24 +33,42 @@
       <v-list-item
         v-for="option in options"
         :key="option.key"
-        :active="option.value === unitSystem"
-        @click="unitSystem = option.value"
+        :active="option.value === unitSystem && (option.value !== null || !showSimplified)"
+        @click="option.value === null ? showAsWritten() : unitSystem = option.value"
       >
         <v-list-item-title>{{ option.text }}</v-list-item-title>
       </v-list-item>
+      <template v-if="hasMixedAmounts">
+        <v-divider />
+        <v-list-item
+          role="menuitemcheckbox"
+          :aria-checked="simplify"
+          :active="simplify"
+          :title="$t('recipe.unit-system.simplify')"
+          :subtitle="$t('recipe.unit-system.simplify-example')"
+          @click="simplify = !simplify"
+        >
+          <template #prepend>
+            <v-checkbox-btn :model-value="simplify" readonly tabindex="-1" aria-hidden="true" />
+          </template>
+        </v-list-item>
+      </template>
     </v-list>
   </v-menu>
 </template>
 
 <script setup lang="ts">
 import { canConvertIngredient, useUnitSystem } from "~/composables/recipes";
+import { hasCombinableAmounts } from "~/composables/recipes/ingredient-measurements";
 import type { UnitSystem } from "~/composables/recipes/unit-systems";
 import type { RecipeOut } from "~/lib/api/types/recipe";
 
 const props = defineProps<{ recipe: RecipeOut }>();
 
 const i18n = useI18n();
-const { unitSystem } = useUnitSystem();
+const { unitSystem, simplify, showAsWritten } = useUnitSystem();
+const hasMixedAmounts = computed(() => props.recipe.recipeIngredient.some(hasCombinableAmounts));
+const showSimplified = computed(() => simplify.value && hasMixedAmounts.value);
 
 /**
  * Readers call US customary "imperial", so that's what the labels say. The stored value stays
@@ -70,14 +88,13 @@ const activeLabel = computed(() => {
     case "us":
       return i18n.t("recipe.unit-system.imperial");
     default:
-      return i18n.t("recipe.unit-system.as-written");
+      return showSimplified.value
+        ? i18n.t("recipe.unit-system.simplified")
+        : i18n.t("recipe.unit-system.as-written");
   }
 });
 
-// Disabled when nothing on the recipe carries the standardization data conversion needs, so the
-// control stays in place — the reader can see units are a thing here — but never does nothing
-// when used.
 const hasConvertibleIngredients = computed(() =>
-  props.recipe.recipeIngredient.some(canConvertIngredient),
+  hasMixedAmounts.value || props.recipe.recipeIngredient.some(canConvertIngredient),
 );
 </script>

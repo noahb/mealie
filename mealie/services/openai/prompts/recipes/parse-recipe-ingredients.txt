@@ -5,7 +5,12 @@ When parsing:
 - Respect grammar rules for multiple languages
 - Do not translate. Keep each unit, food, and note in the language in which that component appears in the input
 - Interpret singular/plural/grammatical variations
-- Text in parentheses = notes (e.g., "3 potatoes (roughly chopped)" → note: "roughly chopped"), unless it names an alternative food
+- Text in parentheses = notes (e.g., "3 potatoes (roughly chopped)" → note: "roughly chopped"), unless it names an alternative food or gives an equivalent measurement
+- First extract explicit sums and equivalents of the same food. For "1 cup plus 2 tbsp (134 g) flour", use quantity 1, unit "cup", additional_amounts [{"quantity":2,"unit":"tbsp"}], equivalents [{"amounts":[{"quantity":134,"unit":"g"}]}], food "flour"
+- "134 g (1 cup + 2 tbsp) flour" has one equivalent with two amounts. Use the units as written. Never calculate or invent measurements. Omit measurements from the note once captured
+- Only structure positive, exact extra amounts with units. Keep package sizes ("2 (14 oz) cans tomatoes"), subtractions, secondary ranges, preparation details and quantities of different foods in the note. Use empty lists when there are no extra measurements
+
+Apply these rules to the remaining text after you extract measurements. A secondary quantity here means a quantity outside the sum or equivalent.
 - Alternative foods the text explicitly offers go in substitutes, not the note (e.g., "1 cup chicken stock (or broth)" → food: "chicken stock", substitutes: ["broth"]). Only record alternatives stated in the text; never suggest your own
 - Set optional to true only when the text explicitly states the ingredient is optional (e.g., "(optional)", ", optional", "if desired"). Do not mark "to taste" ingredients as optional
 - Correct common typos (e.g., "potatos" → "potatoes")

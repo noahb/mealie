@@ -374,10 +374,8 @@ class RecipeIngredientBase(MealieModel):
             return display_fraction(qty)
 
         # convert an improper fraction into a mixed fraction (e.g. 11/4 --> 2 3/4)
-        whole_number = 0
-        while qty.numerator > qty.denominator:
-            whole_number += 1
-            qty -= 1
+        whole_number = int(qty)
+        qty -= whole_number
 
         return f"{whole_number} {display_fraction(qty)}"
 
@@ -424,6 +422,9 @@ class RecipeIngredientBase(MealieModel):
         else:
             return self.food.name
 
+    def measurement_suffix(self, *, decimal: bool = False) -> str:
+        return ""
+
     def _format_display(self) -> str:
         locale_context = get_locale_context()
         if locale_context:
@@ -440,6 +441,9 @@ class RecipeIngredientBase(MealieModel):
         if self.quantity and self.unit:
             components.append(self._format_unit_for_display())
 
+        if suffix := self.measurement_suffix():
+            components.append(suffix)
+
         if self.food:
             components.append(self._format_food_for_display(plural_food_handling))
 
@@ -451,6 +455,23 @@ class RecipeIngredientBase(MealieModel):
 
 class IngredientUnitPagination(PaginationBase):
     items: list[IngredientUnitOut]
+
+
+class RecipeIngredientAmount(MealieModel):
+    model_config = ConfigDict(from_attributes=True)
+    quantity: float = Field(gt=0, allow_inf_nan=False)
+    unit: IngredientUnitOut
+
+    def formatted(self, *, decimal: bool = False) -> str:
+        amount = RecipeIngredientBase(quantity=self.quantity, unit=self.unit)
+        if decimal:
+            quantity = int(self.quantity) if self.quantity.is_integer() else self.quantity
+            return f"{quantity} {amount._format_unit_for_display()}"
+        return amount.display
+
+
+class RecipeIngredientEquivalent(MealieModel):
+    amounts: list[RecipeIngredientAmount] = Field(min_length=1)
 
 
 class RecipeIngredient(RecipeIngredientBase):
@@ -467,6 +488,23 @@ class RecipeIngredient(RecipeIngredientBase):
     # Vue handles reactivity. ref may serve another purpose in the future.
     reference_id: UUID = Field(default_factory=uuid4)
     model_config = ConfigDict(from_attributes=True)
+
+    additional_amounts: list[RecipeIngredientAmount] = []
+    equivalents: list[RecipeIngredientEquivalent] = []
+
+    def measurement_suffix(self, *, decimal: bool = False) -> str:
+        parts = [f"+ {amount.formatted(decimal=decimal)}" for amount in self.additional_amounts]
+        for equivalent in self.equivalents:
+            text = " + ".join(amount.formatted(decimal=decimal) for amount in equivalent.amounts)
+            parts.append(f"({text})")
+        return " ".join(parts)
+
+    @model_validator(mode="after")
+    def validate_measurements(self) -> RecipeIngredient:
+        if self.additional_amounts or self.equivalents:
+            if not self.quantity or self.quantity <= 0 or self.referenced_recipe:
+                raise ValueError("Additional measurements require a positive primary quantity on a regular ingredient")
+        return self
 
     @field_validator("substitutions", mode="before")
     @classmethod
@@ -512,6 +550,7 @@ class IngredientConfidence(MealieModel):
 
 
 class ParsedIngredient(MealieModel):
+    has_unresolved_amounts: bool = False
     input: str | None = None
     confidence: IngredientConfidence = IngredientConfidence()
     ingredient: RecipeIngredient

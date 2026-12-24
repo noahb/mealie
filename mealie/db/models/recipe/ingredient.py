@@ -1,3 +1,4 @@
+from itertools import groupby
 from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
@@ -6,6 +7,7 @@ from sqlalchemy.ext.orderinglist import ordering_list
 from sqlalchemy.orm import Mapped, mapped_column, query_expression
 from sqlalchemy.orm.session import Session
 
+from mealie.core.exceptions import NoEntryFound
 from mealie.db.models._model_base import BaseMixins, FilterableColumn, SqlAlchemyBase
 from mealie.db.models.recipe.api_extras import IngredientFoodExtras, api_extras
 from mealie.db.models.recipe.labels import MultiPurposeLabel
@@ -505,6 +507,23 @@ class IngredientFoodSubstitutionModel(SqlAlchemyBase, BaseMixins):
     position: FilterableColumn[int | None] = mapped_column(Integer, index=True)
 
 
+class RecipeIngredientAmountModel(SqlAlchemyBase):
+    """One term beyond the primary amount. Group zero continues the primary measurement."""
+
+    __tablename__ = "recipes_ingredients_amounts"
+    __table_args__ = (
+        sa.UniqueConstraint("ingredient_id", "group_index", "position"),
+        sa.CheckConstraint("quantity > 0"),
+    )
+
+    ingredient_id: Mapped[int] = mapped_column(ForeignKey("recipes_ingredients.id", ondelete="CASCADE"))
+    group_index: Mapped[int]
+    position: Mapped[int]
+    quantity: Mapped[float]
+    unit_id: Mapped[GUID] = mapped_column(GUID, ForeignKey("ingredient_units.id"), index=True)
+    unit: Mapped[IngredientUnitModel] = orm.relationship()
+
+
 class RecipeIngredientModel(SqlAlchemyBase, BaseMixins):
     __tablename__ = "recipes_ingredients"
     id: FilterableColumn[int] = mapped_column(Integer, primary_key=True)
@@ -525,13 +544,27 @@ class RecipeIngredientModel(SqlAlchemyBase, BaseMixins):
     original_text: FilterableColumn[str | None] = mapped_column(String)
     optional: FilterableColumn[bool] = mapped_column(Boolean, default=False, server_default=sa.false(), nullable=False)
 
-    reference_id: FilterableColumn[GUID | None] = mapped_column(GUID)  # Reference Links
+    reference_id: FilterableColumn[GUID | None] = mapped_column(GUID, default=GUID.generate)  # Reference Links
 
     # Recipe Reference
     referenced_recipe_id: FilterableColumn[GUID | None] = mapped_column(GUID, ForeignKey("recipes.id"), index=True)
     referenced_recipe: Mapped[RecipeModel] = orm.relationship(
         "RecipeModel", back_populates="referenced_ingredients", foreign_keys=[referenced_recipe_id]
     )
+
+    amounts: Mapped[list[RecipeIngredientAmountModel]] = orm.relationship(
+        cascade="all, delete-orphan",
+        order_by=(RecipeIngredientAmountModel.group_index, RecipeIngredientAmountModel.position),
+    )
+
+    @property
+    def additional_amounts(self) -> list[RecipeIngredientAmountModel]:
+        return [row for row in self.amounts if row.group_index == 0]
+
+    @property
+    def equivalents(self) -> list[dict[str, list[RecipeIngredientAmountModel]]]:
+        groups = groupby(self.amounts, key=lambda row: row.group_index)
+        return [{"amounts": list(rows)} for index, rows in groups if index]
 
     substitutions: Mapped[list[RecipeIngredientSubstitutionModel]] = orm.relationship(
         "RecipeIngredientSubstitutionModel",
@@ -552,6 +585,32 @@ class RecipeIngredientModel(SqlAlchemyBase, BaseMixins):
             "substitutions",
         }
     )
+
+    @staticmethod
+    def validate_measurement_units(
+        session: Session, group_id: GUID | None, ingredients: list[RecipeIngredientModel]
+    ) -> None:
+        """Validate all nested unit IDs in one group-scoped query before saving any lines."""
+        unit_ids = {amount.unit_id for line in ingredients for amount in line.amounts}
+        if not unit_ids:
+            return
+        valid = session.scalars(
+            sa.select(IngredientUnitModel.id).where(
+                IngredientUnitModel.group_id == group_id, IngredientUnitModel.id.in_(unit_ids)
+            )
+        )
+        if set(valid) != unit_ids:
+            raise NoEntryFound("Unknown measurement unit")
+
+    def _set_amounts(self, additional: list[dict], equivalents: list[dict]) -> None:
+        groups = [additional, *(group["amounts"] for group in equivalents)]
+        self.amounts = [
+            RecipeIngredientAmountModel(
+                group_index=index, position=position, quantity=amount["quantity"], unit_id=amount["unit"]["id"]
+            )
+            for index, group in enumerate(groups)
+            for position, amount in enumerate(group)
+        ]
 
     def _set_substitutions(self, session: Session, group_id: GUID | None, substitutions: list[dict] | None) -> None:
         """
@@ -574,6 +633,8 @@ class RecipeIngredientModel(SqlAlchemyBase, BaseMixins):
         session: Session,
         note: str | None = None,
         orginal_text: str | None = None,
+        additional_amounts: list[dict] | None = None,
+        equivalents: list[dict] | None = None,
         group_id: GUID | None = None,
         substitutions: list[dict] | None = None,
         **_,
@@ -586,6 +647,8 @@ class RecipeIngredientModel(SqlAlchemyBase, BaseMixins):
             self.orginal_text = self.normalize(orginal_text)
 
         self._set_substitutions(session, group_id, substitutions)
+
+        self._set_amounts(additional_amounts or [], equivalents or [])
 
         tableargs = [  # base set of indices
             sa.Index(

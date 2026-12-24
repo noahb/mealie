@@ -5,6 +5,15 @@ from pydantic import Field, field_validator
 from ._base import OpenAIBase
 
 
+class OpenAIIngredientAmount(OpenAIBase):
+    quantity: float
+    unit: str
+
+
+class OpenAIIngredientEquivalent(OpenAIBase):
+    amounts: list[OpenAIIngredientAmount]
+
+
 class OpenAIIngredient(OpenAIBase):
     quantity: float | None = Field(
         0,
@@ -24,6 +33,12 @@ class OpenAIIngredient(OpenAIBase):
             "Preparation details, e.g., 'chopped', 'drained', 'peeled and minced'. "
             "If there are any elements you're not sure about, put them here."
         ),
+    )
+    additional_amounts: list[OpenAIIngredientAmount] = Field(
+        default_factory=list, description="Amounts explicitly added to the first quantity of this food."
+    )
+    equivalents: list[OpenAIIngredientEquivalent] = Field(
+        default_factory=list, description="Other ways the source expresses the entire amount of the same food."
     )
     substitutes: list[str] = Field(
         default_factory=list,

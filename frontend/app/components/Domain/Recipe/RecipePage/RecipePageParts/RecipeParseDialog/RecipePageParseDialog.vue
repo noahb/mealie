@@ -6,7 +6,7 @@
     disable-submit-on-enter
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <v-container fluid class="pa-2 ma-0">
+    <v-form ref="ingredientForm" class="pa-2 ma-0" @submit.prevent>
       <SwipeTransition direction="left">
         <!-- These wrapping divs appear to be load-bearing in making sure the transition renders correctly -->
         <div v-if="state.step === ParseStep.LOADING">
@@ -32,7 +32,7 @@
           />
         </div>
       </SwipeTransition>
-    </v-container>
+    </v-form>
     <template v-if="state.step !== ParseStep.LOADING" #custom-card-action>
       <SwipeTransition direction="left">
         <BaseButton
@@ -49,7 +49,7 @@
           :icon="currentIngShouldDelete ? $globals.icons.delete : $globals.icons.arrowRightBold"
           :icon-right="!currentIngShouldDelete"
           :text="$t(currentIngShouldDelete ? 'recipe.parser.delete-item' : 'general.next')"
-          @click="nextIngredient"
+          @click="advanceIngredient"
         />
         <BaseButton
           v-else-if="state.step === ParseStep.REVIEW"
@@ -57,7 +57,7 @@
           :text="$t('general.save')"
           :icon="$globals.icons.save"
           :loading="state.saveLoading"
-          @click="saveIngs"
+          @click="saveReview"
         />
       </SwipeTransition>
     </template>
@@ -66,6 +66,7 @@
 
 <script setup lang="ts">
 import { ParseStep, useParseIngredientsDialog } from "~/composables/recipes/use-parse-ingredients-dialog";
+import type { VForm } from "~/types/auto-forms";
 import type { NoUndefinedField } from "~/lib/api/types/non-generated";
 import type { RecipeIngredient } from "~/lib/api/types/recipe";
 
@@ -97,6 +98,20 @@ const {
   nextIngredient,
   parseIngredients,
 } = dialogState;
+
+const ingredientForm = ref<VForm | null>(null);
+
+async function advanceIngredient() {
+  if (currentIngShouldDelete.value || (await ingredientForm.value?.validate())?.valid) {
+    nextIngredient();
+  }
+}
+
+async function saveReview() {
+  if ((await ingredientForm.value?.validate())?.valid) {
+    saveIngs();
+  }
+}
 
 watch(() => props.modelValue, () => {
   if (!props.modelValue) {

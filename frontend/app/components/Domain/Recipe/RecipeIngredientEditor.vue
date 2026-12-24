@@ -40,7 +40,8 @@
               variant="filled"
               :precision="null"
               :min="0"
-              hide-details
+              :rules="hasMeasurements ? [validatePrimary] : []"
+              hide-details="auto"
               inset
               density="compact"
               :style="$vuetify.display.mdAndDown ? '' : 'flex: 3 0 50px;'"
@@ -186,6 +187,10 @@
           @delete="deleteSubstitution"
         />
       </div>
+      <RecipeIngredientMeasurements
+        v-if="!state.isRecipe && (model.quantity || hasMeasurements)"
+        v-model="model"
+      />
       <slot name="before-divider" />
     </div>
   </div>
@@ -195,6 +200,7 @@
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { usePublicExploreApi, useUserApi } from "~/composables/api";
+import RecipeIngredientMeasurements from "~/components/Domain/Recipe/RecipeIngredientMeasurements.vue";
 import { useRecipeSearch } from "~/composables/recipes/use-recipe-search";
 import { useFoodStore, useUnitData, useUnitStore } from "~/composables/store";
 import { useSearch } from "~/composables/use-search";
@@ -267,6 +273,11 @@ const state = reactive({
 const titleVisible = computed(() => !!model.value.title || state.showTitle);
 const substitutionsVisible = computed(() => !!model.value.substitutions?.length);
 
+const hasMeasurements = computed(() => !!(model.value.additionalAmounts?.length || model.value.equivalents?.length));
+function validatePrimary(value: number | null) {
+  return (value != null && value > 0) || i18n.t("recipe.measurement-requires-quantity");
+}
+
 const contextMenuOptions = computed(() => {
   // these entries clear what they hide, so they name the action instead of saying "toggle"
   const options = [
@@ -302,7 +313,7 @@ const contextMenuOptions = computed(() => {
     },
   ];
 
-  return options;
+  return options.filter(option => !hasMeasurements.value || option.event !== "toggle-subrecipe");
 });
 
 const btns = computed(() => {

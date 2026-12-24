@@ -5,6 +5,7 @@ import type { IngredientFoodOut, IngredientUnitOut, ParsedIngredient, RecipeIngr
 import type { Parser } from "~/lib/api/user/recipes/recipe";
 import { useUserApi } from "../api";
 import { useFoodData, useFoodStore, useUnitData, useUnitStore } from "../store";
+import { deepCopy } from "../use-utils";
 import { useParsingPreferences } from "../use-users/preferences";
 import { useIngredientTextParser } from "./use-recipe-ingredients";
 
@@ -114,6 +115,11 @@ export function useParseIngredientsDialog(
 
     if ((ing.confidence?.average || 0) < confidenceThreshold) {
       console.debug("Needs review due to low confidence:", ing.confidence?.average);
+      return true;
+    }
+
+    // An unresolved secondary amount in the note cannot scale with the recipe.
+    if (ing.hasUnresolvedAmounts) {
       return true;
     }
 
@@ -229,11 +235,15 @@ export function useParseIngredientsDialog(
       return;
     }
     try {
-      const filteredIngredients = ingredients.filter(ing => !ing.referencedRecipe);
+      // Re-parsing an edited measurement from text would lose unit IDs and can duplicate amounts in notes.
+      const preserve = (ing: RecipeIngredient) => !!(ing.referencedRecipe || ing.additionalAmounts?.length || ing.equivalents?.length);
+      const filteredIngredients = ingredients.filter(ing => !preserve(ing));
       const ingsAsString = filteredIngredients.map(ing => ingredientToParserString(ing));
       state.loadingCount += 1;
-      const { data, error } = await api.recipes.parseIngredients(parser.value, ingsAsString);
-      if (error || !data) {
+      const { data, error } = ingsAsString.length
+        ? await api.recipes.parseIngredients(parser.value, ingsAsString)
+        : { data: [], error: null };
+      if (error || !data || data.length !== filteredIngredients.length) {
         throw new Error("Failed to parse ingredients");
       }
 
@@ -249,12 +259,14 @@ export function useParseIngredientsDialog(
         }
       });
 
-      const recipeRefs = ingredients.filter(ing => ing.referencedRecipe).map(ing => ({
-        input: ing.note || "",
-        confidence: {},
-        ingredient: ing,
-      }));
-      parsedIngs.value = [...data, ...recipeRefs];
+      let parsedIndex = 0;
+      parsedIngs.value = ingredients.map(ing => preserve(ing)
+        ? {
+            input: ing.originalText || ingredientToParserString(ing),
+            confidence: { average: 1 },
+            ingredient: deepCopy(ing),
+          }
+        : data[parsedIndex++]!);
       state.currentParsedIndex = -1;
       state.allReviewed = false;
       createdUnits.clear();

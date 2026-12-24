@@ -1,4 +1,5 @@
 import { useLocalStorage } from "@vueuse/core";
+import type { UnitSystem } from "~/composables/recipes/unit-systems";
 import { ActivityKey } from "~/lib/api/types/activity";
 import type { RegisteredParser, TimelineEventType } from "~/lib/api/types/recipe";
 import type { QueryFilterJSON } from "~/lib/api/types/non-generated";
@@ -45,6 +46,7 @@ export interface UserRecipePreferences {
 
 export interface UserShoppingListPreferences {
   viewAllLists: boolean;
+  measurement: UnitSystem | "primary";
 }
 
 export interface UserTimelinePreferences {
@@ -168,10 +170,11 @@ export function useUserSearchQuery(): Ref<UserSearchQuery> {
 }
 
 export function useShoppingListPreferences(): Ref<UserShoppingListPreferences> {
-  const fromStorage = useLocalStorage(
+  const fromStorage = useLocalStorage<UserShoppingListPreferences>(
     "shopping-list-preferences",
     {
       viewAllLists: false,
+      measurement: "primary",
     },
     { mergeDefaults: true },
   );

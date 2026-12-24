@@ -61,6 +61,27 @@
     4. Click 'Update'
 
 
+??? question "How do I enter more than one measurement for an ingredient?"
+
+    Enter the first quantity in the recipe editor. Select **Add Measurement** below the ingredient.
+
+    - Choose **Add Amount** for an extra quantity, such as the 2 tbsp in `1 cup + 2 tbsp`.
+    - Choose **Add Equivalent** for another way to measure the full amount, such as `134 g` in `1 cup + 2 tbsp (134 g)`.
+
+    Enter the quantity and select a unit. Select **Save**. To change a measurement, select it again. To remove it, select its × button.
+
+    To change the first measurement, select **Make Primary** beside an equivalent. Mealie moves the old primary and its extra amounts into that equivalent. Both measurements need units from your group.
+
+    Mealie scales all measurements together. Open **As written** beside the serving controls to choose **Metric** or **Imperial**. Mealie prefers a measurement from the recipe. If none matches, it converts compatible units together.
+
+    Select **Simplify mixed amounts** to show `3 tbsp + 3 tsp` as `4 tbsp`. Mealie keeps the terms separate if the total needs rounding. Select **As written** to reset the display. These choices do not change the recipe.
+
+    In **Add to List**, choose a preferred measurement or select an amount below an ingredient. Mealie uses the primary measurement if no equivalent matches your preference. The list counts only the selected measurement and its extra amounts. Your browser saves the shopping preference separately from the recipe display preference.
+
+    If you add the same recipe more than once, Mealie removes the most recent batch first. For example, if you add flour in cups and later add another batch in grams, removing one batch leaves the cups on your list.
+
+    The Natural Language Processor and AI Parser can also read measurements such as `1 cup plus 2 tbsp (134 g) flour`. Check the amounts before saving. Extra units must already exist in your group. Numbers left in notes do not scale. Parsing again keeps any measurements you have edited.
+
 ??? question "Why Link Ingredients to a Recipe Step?"
 
     ### Why Link Ingredients to a Recipe Step?

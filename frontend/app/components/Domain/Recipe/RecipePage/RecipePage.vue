@@ -56,9 +56,9 @@
           <div>
             <RecipePageEditorToolbar v-if="isEditForm" v-model="recipe" />
           </div>
-          <div>
-            <RecipePageIngredientEditor v-if="isEditForm" v-model="recipe" />
-          </div>
+          <v-form v-if="isEditForm" ref="ingredientForm" @submit.prevent>
+            <RecipePageIngredientEditor v-model="recipe" />
+          </v-form>
           <div>
             <RecipePageScale v-model="scale" :recipe="recipe" />
           </div>
@@ -282,7 +282,7 @@ const { pageMode, setMode, isEditForm, isEditJSON, isCookMode, isEditMode, isPar
 const { deactivateNavigationWarning } = useNavigationWarning();
 const scale = ref(1);
 
-const { unitSystem } = useUnitSystem();
+const { unitSystem, simplify, isConverting } = useUnitSystem();
 const { convertIngredient } = useUnitConversion();
 
 /**
@@ -295,14 +295,14 @@ const { convertIngredient } = useUnitConversion();
  * display-only and never reaches anything that saves.
  */
 const displayedRecipe = computed<RecipeOut>(() => {
-  if (isEditMode.value || !unitSystem.value) {
+  if (isEditMode.value || !isConverting.value) {
     return recipe.value;
   }
 
   return {
     ...recipe.value,
     recipeIngredient: recipe.value.recipeIngredient.map(
-      ingredient => convertIngredient(ingredient, unitSystem.value!, scale.value),
+      ingredient => convertIngredient(ingredient, unitSystem.value, scale.value, simplify.value),
     ),
   };
 });
@@ -465,10 +465,12 @@ watch(isParsing, () => {
  * Recipe Save Delete
  */
 
+const ingredientForm = ref<VForm | null>(null);
 const instructionForm = ref<VForm | null>(null);
 
 async function saveRecipe() {
   if (isEditForm.value) {
+    if (ingredientForm.value && !(await ingredientForm.value.validate()).valid) return;
     const { valid } = (await instructionForm.value?.validate()) ?? { valid: false };
     if (!valid) return;
   }

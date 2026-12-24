@@ -37,6 +37,7 @@ class ShoppingListItemRecipeReference(BaseMixins, SqlAlchemyBase):
     recipe: Mapped[RecipeModel | None] = orm.relationship("RecipeModel", back_populates="shopping_list_item_refs")
     recipe_quantity: FilterableColumn[float] = mapped_column(Float, nullable=False)
     recipe_scale: FilterableColumn[float] = mapped_column(Float, default=1)
+    recipe_scale_start: FilterableColumn[float | None] = mapped_column(Float)
     recipe_note: FilterableColumn[str | None] = mapped_column(String)
 
     group_id: AssociationProxy[GUID] = association_proxy("shopping_list_item", "group_id")

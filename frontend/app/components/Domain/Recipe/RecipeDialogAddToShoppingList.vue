@@ -104,6 +104,22 @@
       can-submit
       @submit="addRecipesToList()"
     >
+      <v-select
+        v-if="measurementRows.length"
+        v-model="preferences.measurement"
+        class="mx-4 mt-3 mb-2"
+        density="compact"
+        variant="outlined"
+        :label="$t('shopping-list.preferred-measurement')"
+        :hint="$t('shopping-list.measurement-hint')"
+        persistent-hint
+        :items="[
+          { title: $t('shopping-list.primary-measurement'), value: 'primary' },
+          { title: $t('recipe.unit-system.metric-with-hint'), value: 'metric' },
+          { title: $t('recipe.unit-system.imperial-with-hint'), value: 'us' },
+        ]"
+        @update:model-value="selectPreferredMeasurements"
+      />
       <div style="max-height: 70vh;  overflow-y: auto">
         <v-card
           v-for="(recipeSection, recipeSectionIndex) in recipeIngredientSections"
@@ -269,6 +285,28 @@
                         </div>
                       </div>
                     </v-row>
+                    <div
+                      v-if="ingredientData.measurements"
+                      class="ms-10 mb-2 d-flex flex-wrap ga-1"
+                      role="group"
+                      :aria-label="$t('shopping-list.choose-measurement', { ingredient: ingredientData.ingredient.food?.name || ingredientData.ingredient.note })"
+                      @click.stop
+                      @keydown.stop
+                    >
+                      <v-btn
+                        v-for="(choice, index) in ingredientData.measurements"
+                        :key="index"
+                        color="secondary"
+                        size="small"
+                        rounded="pill"
+                        class="measurement-choice text-none"
+                        :variant="ingredientData.ingredient === choice ? 'flat' : 'outlined'"
+                        :aria-pressed="ingredientData.ingredient === choice"
+                        @click="ingredientData.ingredient = choice"
+                      >
+                        {{ parseIngredientText({ ...choice, food: null, note: null }, recipeSection.recipeScale, false) }}
+                      </v-btn>
+                    </div>
                   </v-container>
                 </v-list-item>
               </div>
@@ -312,6 +350,7 @@ import {
 } from "~/composables/recipes";
 import { useNewShoppingListForm } from "~/composables/shopping-list-page/use-add-to-shopping-list-dialog";
 import { alert } from "~/composables/use-toast";
+import { matchesSystem, shoppingMeasurements } from "~/composables/recipes/ingredient-measurements";
 import { useShoppingListPreferences } from "~/composables/use-users/preferences";
 import type { RecipeIngredient, ShoppingListAddRecipeParamsBulk, ShoppingListSummary } from "~/lib/api/types/household";
 import type { IngredientFoodOut, IngredientFoodSubstitution, RecipeDraft, RecipeOut, RecipeSummary } from "~/lib/api/types/recipe";
@@ -324,6 +363,7 @@ export type RecipeWithScale = RecipeSummary & {
 };
 
 export interface ShoppingListIngredient {
+  measurements?: RecipeIngredient[];
   checked: boolean;
   ingredient: RecipeIngredient;
   options: IngredientFoodSubstitution[];
@@ -559,7 +599,23 @@ async function openShoppingListIngredientDialog(list: ShoppingListSummary) {
   await consolidateRecipesIntoSections(props.recipes);
   await prepareSubstitutions();
   state.shoppingListDialog = false;
+  selectPreferredMeasurements(preferences.value.measurement);
   state.shoppingListIngredientDialog = true;
+}
+
+const measurementRows = computed(() => recipeIngredientSections.value
+  .flatMap(recipe => recipe.ingredientSections)
+  .flatMap(section => section.ingredients)
+  .filter(row => row.measurements || row.ingredient.equivalents?.length));
+
+function selectPreferredMeasurements(preference: typeof preferences.value.measurement) {
+  for (const row of measurementRows.value) {
+    row.measurements ??= shoppingMeasurements(row.ingredient);
+    const primary = row.measurements[0]!;
+    row.ingredient = preference === "primary"
+      ? primary
+      : row.measurements.find(choice => matchesSystem(choice, preference)) ?? primary;
+  }
 }
 
 function setShowAllToggled() {
@@ -623,6 +679,14 @@ async function addRecipesToList() {
 </script>
 
 <style scoped lang="css">
+.measurement-choice {
+  max-width: 100%;
+  height: auto;
+  min-height: 32px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .ingredient-grid {
   display: grid;
   grid-auto-flow: column;
