@@ -587,6 +587,7 @@ export interface ShoppingListItemRecipeRefCreate {
   recipeId: string;
   recipeQuantity?: number;
   recipeScale?: number | null;
+  recipeScaleStart?: number | null;
   recipeNote?: string | null;
 }
 export interface ShoppingListItemOut {
@@ -617,6 +618,7 @@ export interface ShoppingListItemRecipeRefOut {
   recipeId: string;
   recipeQuantity: number;
   recipeScale: number | null;
+  recipeScaleStart: number | null;
   recipeNote: string | null;
   id: string;
   shoppingListItemId: string;
@@ -625,6 +627,7 @@ export interface ShoppingListItemRecipeRefUpdate {
   recipeId: string;
   recipeQuantity?: number;
   recipeScale?: number | null;
+  recipeScaleStart?: number | null;
   recipeNote?: string | null;
   id: string;
   shoppingListItemId: string;

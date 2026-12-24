@@ -1,3 +1,4 @@
+import math
 from collections.abc import Iterable
 from typing import cast
 
@@ -75,7 +76,8 @@ class ShoppingListService:
                 return False
 
             uc = UnitConverter()
-            if not uc.can_convert(item1_unit.standard_unit, item2_unit.standard_unit):
+            # Standardized weight ounces are distinct from fluid ounces, even next to a volume.
+            if not uc.can_convert(item1_unit.standard_unit, item2_unit.standard_unit, assume_fluid_ounce=False):
                 return False
 
         # if foods match, we can merge, otherwise compare the notes
@@ -146,26 +148,27 @@ class ShoppingListService:
         if to_item.extras and from_item.extras:
             to_item.extras.update(from_item.extras)
 
-        updated_refs = {ref.recipe_id: ref for ref in from_item.recipe_references}
-        for to_ref in to_item.recipe_references:
-            if to_ref.recipe_id not in updated_refs:
-                updated_refs[to_ref.recipe_id] = to_ref
-                continue
+        # Consecutive identical amounts share one reference. Keep gaps and changed
+        # quantities so removing the latest batch reverses exactly what it added.
+        refs = [*to_item.recipe_references, *from_item.recipe_references]
+        merged_refs: list[ShoppingListItemRecipeRefCreate] = []
+        last: dict[UUID4, ShoppingListItemRecipeRefCreate] = {}
+        for ref in sorted(refs, key=lambda r: r.recipe_scale_start or 0):
+            previous = last.get(ref.recipe_id)
+            if previous is not None:
+                scale = 1 if previous.recipe_scale is None else previous.recipe_scale
+                end = (previous.recipe_scale_start or 0) + scale
+                if (ref.recipe_scale_start is None or math.isclose(end, ref.recipe_scale_start)) and math.isclose(
+                    previous.recipe_quantity, ref.recipe_quantity
+                ):
+                    previous.recipe_scale = scale + (1 if ref.recipe_scale is None else ref.recipe_scale)
+                    if ref.recipe_scale_start is not None and previous.recipe_scale_start is None:
+                        previous.recipe_scale_start = 0
+                    continue
+            merged_refs.append(ref)
+            last[ref.recipe_id] = ref
 
-            # merge recipe scales
-            base_ref = updated_refs[to_ref.recipe_id]
-
-            # if the scale is missing we assume it's 1 for backwards compatibility
-            # if the scale is 0 we leave it alone
-            if base_ref.recipe_scale is None:
-                base_ref.recipe_scale = 1
-
-            if to_ref.recipe_scale is None:
-                to_ref.recipe_scale = 1
-
-            base_ref.recipe_scale += to_ref.recipe_scale
-
-        return to_item.cast(ShoppingListItemUpdate, recipe_references=list(updated_refs.values()))
+        return to_item.cast(ShoppingListItemUpdate, recipe_references=merged_refs)
 
     def remove_unused_recipe_references(self, shopping_list_id: UUID4) -> None:
         shopping_list = cast(ShoppingListOut, self.shopping_lists.get_one(shopping_list_id))
@@ -219,7 +222,9 @@ class ShoppingListService:
                 # if the scale is missing we assume it's 1 for backwards compatibility
                 recipe_scale = 1 if ref.recipe_scale is None else ref.recipe_scale
                 if recipe_scale > 0:
-                    recipe_scales[ref.recipe_id] = max(recipe_scales.get(ref.recipe_id, 0), recipe_scale)
+                    recipe_scales[ref.recipe_id] = max(
+                        recipe_scales.get(ref.recipe_id, 0), (ref.recipe_scale_start or 0) + recipe_scale
+                    )
 
         list_refs_by_recipe_id = {list_ref.recipe_id: list_ref for list_ref in shopping_list.recipe_references}
         nested_recipe_ids = self.get_nested_recipe_ids(
@@ -598,7 +603,9 @@ class ShoppingListService:
         - Impacted Shopping List Items
         """
 
-        self._require_lists_in_scope([list_id])
+        shopping_list = self.shopping_lists.get_one(list_id)
+        if shopping_list is None:
+            raise not_found()
 
         # Recipes are household-scoped, but any recipe in the group is a valid source.
         group_recipes_repo = get_repositories(
@@ -608,25 +615,29 @@ class ShoppingListService:
             if group_recipes_repo.get_one(recipe_id, "id") is None:
                 raise not_found()
 
-        items_to_create = [
-            item
-            for recipe in recipe_items
-            for item in self.get_shopping_list_items_from_recipe(
+        scales = {ref.recipe_id: ref.recipe_quantity for ref in shopping_list.recipe_references}
+        items_to_create: list[ShoppingListItemCreate] = []
+        for recipe in recipe_items:
+            start = scales.get(recipe.recipe_id, 0)
+            batch = self.get_shopping_list_items_from_recipe(
                 list_id, recipe.recipe_id, recipe.recipe_increment_quantity, recipe.recipe_ingredients
             )
-        ]
+            for item in batch:
+                for ref in item.recipe_references:
+                    if ref.recipe_id == recipe.recipe_id:
+                        ref.recipe_scale_start = start
+            items_to_create.extend(batch)
+            scales[recipe.recipe_id] = start + recipe.recipe_increment_quantity
+
         item_changes = self.bulk_create_items(items_to_create)
         updated_list = cast(ShoppingListOut, self.shopping_lists.get_one(list_id))
 
         # update list-level recipe references
         list_data = updated_list.model_dump()
-        list_refs: list[dict] = list_data["recipe_references"]
-        for recipe in recipe_items:
-            existing_ref = next((ref for ref in list_refs if ref["recipe_id"] == recipe.recipe_id), None)
-            if existing_ref:
-                existing_ref["recipe_quantity"] += recipe.recipe_increment_quantity
-            else:
-                list_refs.append({"recipe_id": recipe.recipe_id, "recipe_quantity": recipe.recipe_increment_quantity})
+        list_refs = {ref["recipe_id"]: ref for ref in list_data["recipe_references"]}
+        for recipe_id, scale in scales.items():
+            list_refs.setdefault(recipe_id, {"recipe_id": recipe_id})["recipe_quantity"] = scale
+        list_data["recipe_references"] = list(list_refs.values())
 
         updated_list = self.shopping_lists.update(updated_list.id, list_data)
         return updated_list, item_changes
@@ -648,6 +659,10 @@ class ShoppingListService:
 
         update_items: list[ShoppingListItemUpdateBulk] = []
         delete_items: list[UUID4] = []
+        total = next(
+            (ref.recipe_quantity for ref in shopping_list.recipe_references if ref.recipe_id == recipe_id), None
+        )
+        remaining = max(0, total - recipe_decrement) if total is not None else None
         for item in shopping_list.list_items:
             # checked items are left as they are, even if they still reference the recipe
             if item.checked:
@@ -657,31 +672,26 @@ class ShoppingListService:
             found = False
 
             refs = cast(list[ShoppingListItemRecipeRefOut], item.recipe_references)
-            for ref in refs:
+            for ref in refs.copy():
                 if ref.recipe_id != recipe_id:
                     continue
 
-                # if the scale is missing we assume it's 1 for backwards compatibility
-                # if the scale is 0 we leave it alone
-                if ref.recipe_scale is None:
-                    ref.recipe_scale = 1
-
-                # Set Quantity
-                if ref.recipe_scale > recipe_decrement:
-                    # remove only part of the reference
-                    item.quantity -= recipe_decrement * ref.recipe_quantity
-
+                scale = 1 if ref.recipe_scale is None else ref.recipe_scale
+                if remaining is None:
+                    keep = max(0, scale - recipe_decrement)
                 else:
-                    # remove everything that's left on the reference
-                    item.quantity -= ref.recipe_scale * ref.recipe_quantity
+                    # A contribution covers [start, start + scale). Pre-migration
+                    # items precede any new additions, so they start at zero.
+                    keep = max(0, remaining - (ref.recipe_scale_start or 0))
+                    if keep >= scale and keep > 0:
+                        continue
 
-                # Set Reference Scale
-                ref.recipe_scale -= recipe_decrement
-                if ref.recipe_scale <= 0:
+                if keep < 1e-9:
+                    keep = 0
                     item.recipe_references.remove(ref)
-
+                item.quantity -= (scale - keep) * ref.recipe_quantity
+                ref.recipe_scale = keep
                 found = True
-                break
 
             if found:
                 # unit conversion can leave a tiny float remainder

@@ -1,3 +1,4 @@
+import { DECIMAL_PRECISION, MIN_DECIMAL_QUANTITY } from "./measurement-precision";
 import { useFraction } from "./use-fraction";
 import { useLocales } from "../use-locales";
 import type { IngredientFoodCreate, IngredientUnitCreate, IngredientFoodOut, IngredientFoodSummary, IngredientUnitOut, RecipeDraft, RecipeIngredient } from "~/lib/api/types/recipe";
@@ -5,7 +6,6 @@ import type { IngredientFoodCreate, IngredientUnitCreate, IngredientFoodOut, Ing
 const { frac } = useFraction();
 
 const FRAC_MIN_DENOM = 10;
-const DECIMAL_PRECISION = 3;
 
 export function useFoodName(food: IngredientFoodCreate | IngredientFoodOut | IngredientFoodSummary | undefined, usePlural: boolean) {
   if (!food) {
@@ -103,7 +103,7 @@ export function useIngredientTextParser() {
       const scaledQuantity = Number((quantity * scale));
 
       if (unit && !unit.fraction) {
-        const minVal = 10 ** -DECIMAL_PRECISION;
+        const minVal = MIN_DECIMAL_QUANTITY;
         returnQty = scaledQuantity >= minVal
           ? Number(scaledQuantity.toPrecision(DECIMAL_PRECISION)).toString()
           : `< ${minVal}`;

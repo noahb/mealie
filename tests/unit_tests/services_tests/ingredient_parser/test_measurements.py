@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from mealie.lang.providers import get_locale_provider
 from mealie.repos.repository_factory import AllRepositories
-from mealie.schema.openai.recipe_ingredient import OpenAIIngredients
+from mealie.schema.openai.recipe_ingredient import OpenAIIngredient, OpenAIIngredients
 from mealie.schema.recipe.recipe_ingredient import IngredientUnitAliasCreate, IngredientUnitSave
 from mealie.services.parser_services.ingredient_parser import NLPParser
 from mealie.services.parser_services.openai.parser import OpenAIParser
@@ -64,6 +64,7 @@ async def test_parse_measurements(
     assert [[(a.quantity, a.unit.name) for a in group.amounts] for group in ing.equivalents] == equivalents
     assert ing.measurement_suffix() in ing.display
     assert result.confidence.average
+    assert not result.has_unresolved_amounts
 
 
 @pytest.mark.asyncio
@@ -168,3 +169,38 @@ def test_ai_unverified_measurements(parser: NLPParser, source: str, quantity: fl
     assert result.confidence.average == 0
     assert result.ingredient.note == source
     assert not result.ingredient.equivalents
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "2 packets (5 g) yeast",
+        "2 bags (20 g) cocoa",
+        "2 cartons (500 ml) stock",
+        "2 bottles (750 ml) wine",
+        "2 sticks (4 oz) butter",
+        "2 bars (100 g) chocolate",
+        "2 packs (100g) noodles",
+    ],
+)
+@pytest.mark.asyncio
+async def test_ambiguous_pack_size(parser: NLPParser, source: str) -> None:
+    result = await parser.parse_one(source)
+    assert not result.ingredient.equivalents
+    assert result.ingredient.original_text == source
+    assert result.ingredient.note and result.has_unresolved_amounts
+    assert not result.ingredient.substitutions
+
+
+@pytest.mark.parametrize(
+    "source", ["1 cup (120 g) flour", "1 cup flour, plus 120 g sugar", "1 cup flour or 120 g starch"]
+)
+def test_ai_cannot_count_equivalent_twice(parser: NLPParser, source: str) -> None:
+    ai = OpenAIParser(parser.group_id, parser.session, parser.translator)
+    wrong = OpenAIIngredient.model_validate(
+        {"quantity": 1, "unit": "cup", "food": "flour", "additional_amounts": [{"quantity": 120, "unit": "g"}]}
+    )
+    result = ai._convert_ingredient(source, wrong)
+    assert not result.ingredient.additional_amounts
+    assert result.confidence.average == 0
+    assert result.ingredient.note == source

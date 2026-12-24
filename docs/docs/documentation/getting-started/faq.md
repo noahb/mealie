@@ -78,6 +78,8 @@
 
     In **Add to List**, choose a preferred measurement or select an amount below an ingredient. Mealie uses the primary measurement if no equivalent matches your preference. The list counts only the selected measurement and its extra amounts. Your browser saves the shopping preference separately from the recipe display preference.
 
+    If you add the same recipe more than once, Mealie removes the most recent batch first. For example, if you add flour in cups and later add another batch in grams, removing one batch leaves the cups on your list.
+
     The Natural Language Processor and AI Parser can also read measurements such as `1 cup plus 2 tbsp (134 g) flour`. Check the amounts before saving. Extra units must already exist in your group. Numbers left in notes do not scale. Parsing again keeps any measurements you have edited.
 
 ??? question "Why Link Ingredients to a Recipe Step?"

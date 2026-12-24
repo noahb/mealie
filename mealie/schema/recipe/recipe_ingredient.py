@@ -422,7 +422,7 @@ class RecipeIngredientBase(MealieModel):
         else:
             return self.food.name
 
-    def measurement_suffix(self) -> str:
+    def measurement_suffix(self, *, decimal: bool = False) -> str:
         return ""
 
     def _format_display(self) -> str:
@@ -462,8 +462,12 @@ class RecipeIngredientAmount(MealieModel):
     quantity: float = Field(gt=0, allow_inf_nan=False)
     unit: IngredientUnitOut
 
-    def formatted(self) -> str:
-        return RecipeIngredientBase(quantity=self.quantity, unit=self.unit).display
+    def formatted(self, *, decimal: bool = False) -> str:
+        amount = RecipeIngredientBase(quantity=self.quantity, unit=self.unit)
+        if decimal:
+            quantity = int(self.quantity) if self.quantity.is_integer() else self.quantity
+            return f"{quantity} {amount._format_unit_for_display()}"
+        return amount.display
 
 
 class RecipeIngredientEquivalent(MealieModel):
@@ -487,10 +491,10 @@ class RecipeIngredient(RecipeIngredientBase):
     additional_amounts: list[RecipeIngredientAmount] = []
     equivalents: list[RecipeIngredientEquivalent] = []
 
-    def measurement_suffix(self) -> str:
-        parts = [f"+ {amount.formatted()}" for amount in self.additional_amounts]
+    def measurement_suffix(self, *, decimal: bool = False) -> str:
+        parts = [f"+ {amount.formatted(decimal=decimal)}" for amount in self.additional_amounts]
         for equivalent in self.equivalents:
-            text = " + ".join(amount.formatted() for amount in equivalent.amounts)
+            text = " + ".join(amount.formatted(decimal=decimal) for amount in equivalent.amounts)
             parts.append(f"({text})")
         return " ".join(parts)
 
@@ -545,6 +549,7 @@ class IngredientConfidence(MealieModel):
 
 
 class ParsedIngredient(MealieModel):
+    has_unresolved_amounts: bool = False
     input: str | None = None
     confidence: IngredientConfidence = IngredientConfidence()
     ingredient: RecipeIngredient

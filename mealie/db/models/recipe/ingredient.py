@@ -585,15 +585,14 @@ class RecipeIngredientModel(SqlAlchemyBase, BaseMixins):
         }
     )
 
-    def _set_amounts(
-        self, session: Session, group_id: GUID | None, additional: list[dict], equivalents: list[dict]
+    @staticmethod
+    def validate_measurement_units(
+        session: Session, group_id: GUID | None, ingredients: list[RecipeIngredientModel]
     ) -> None:
-        groups = [additional, *(group["amounts"] for group in equivalents)]
-        unit_ids = {amount["unit"]["id"] for group in groups for amount in group}
+        """Validate all nested unit IDs in one group-scoped query before saving any lines."""
+        unit_ids = {amount.unit_id for line in ingredients for amount in line.amounts}
         if not unit_ids:
             return
-
-        # Nested units come from the client. Reject the whole edit if any unit is inaccessible.
         valid = session.scalars(
             sa.select(IngredientUnitModel.id).where(
                 IngredientUnitModel.group_id == group_id, IngredientUnitModel.id.in_(unit_ids)
@@ -602,6 +601,8 @@ class RecipeIngredientModel(SqlAlchemyBase, BaseMixins):
         if set(valid) != unit_ids:
             raise NoEntryFound("Unknown measurement unit")
 
+    def _set_amounts(self, additional: list[dict], equivalents: list[dict]) -> None:
+        groups = [additional, *(group["amounts"] for group in equivalents)]
         self.amounts = [
             RecipeIngredientAmountModel(
                 group_index=index, position=position, quantity=amount["quantity"], unit_id=amount["unit"]["id"]
@@ -646,7 +647,7 @@ class RecipeIngredientModel(SqlAlchemyBase, BaseMixins):
 
         self._set_substitutions(session, group_id, substitutions)
 
-        self._set_amounts(session, group_id, additional_amounts or [], equivalents or [])
+        self._set_amounts(additional_amounts or [], equivalents or [])
 
         tableargs = [  # base set of indices
             sa.Index(

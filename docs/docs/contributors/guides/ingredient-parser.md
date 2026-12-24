@@ -29,7 +29,9 @@ If the package reads an ingredient sentence incorrectly, report the problem to t
 
 The recipe editor accepts multiple measurements for one ingredient. The NLP and AI parsers recognize sums and equivalent totals. They resolve extra units against the group's names, abbreviations and aliases. They never calculate an equivalent from a conversion factor.
 
-The NLP parser uses the package's composite amounts for sums such as `1 lb 2 oz`. For separate amounts, it checks the connecting tokens before assigning an amount to an alternative food. A package size such as `2 (14 oz) cans` stays in the note. The AI parser checks that each additional quantity and unit appears in the source. If it cannot verify an amount, the original line goes to review. The Brute Parser does not extract structured measurements.
+The NLP parser uses the package's composite amounts for sums such as `1 lb 2 oz`. For separate amounts, it checks the connecting tokens before assigning an amount to an alternative food. A package size such as `2 (14 oz) cans` stays in the note. When the NLP parser leaves extra amounts in the note, it sets `hasUnresolvedAmounts` so that the editor requests review even when the parser recognized the words with high confidence.
+
+The AI parser checks the proposed quantities, units and grouping against the NLP parser's reading of the source. For example, `1 cup (120 g) flour` cannot become `1 cup + 120 g flour`. If the two readings disagree, the original line goes to review. The Brute Parser does not extract structured measurements.
 
 For `1 cup + 2 tbsp (134 g) flour`, set the primary quantity to 1 and the unit to cup.
 
@@ -37,6 +39,8 @@ For `1 cup + 2 tbsp (134 g) flour`, set the primary quantity to 1 and the unit t
 - Put the 134 g amount in `equivalents[0].amounts`. Each equivalent describes the full measurement. The shopping list counts only the measurement the user selects. It uses the primary by default.
 
 Each amount contains a positive `quantity` and a `unit` object from the group's units. Each equivalent needs at least one amount.
+
+Shopping list item references use `recipeScaleStart` to record the recipe scale already on the list when the item was added. For example, if a user adds one batch in cups and then two batches in grams, the cups start at 0 and the grams start at 1. Removing one batch leaves the cups and one batch in grams. Preserve the references when updating an item.
 
 Keep the ingredient's `referenceId` when you edit a recipe. Mealie uses this ID to retain each collection that a client omits. Send an empty array to clear a collection.
 

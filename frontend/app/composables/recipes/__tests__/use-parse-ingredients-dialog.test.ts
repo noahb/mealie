@@ -428,7 +428,7 @@ describe("useParseIngredientsDialog", () => {
 
     test("reviews an extra amount left in the note even with high confidence", async () => {
       mockParseIngredients.mockResolvedValueOnce({
-        data: [{ ingredient: { quantity: 1, note: "(+ 2 tbsp)" }, confidence: { average: 0.99 } }],
+        data: [{ hasUnresolvedAmounts: true, ingredient: { quantity: 1, note: "plus 2 tbsp" }, confidence: { average: 0.99 } }],
       });
       const wrapped = wrapper([{ note: "1 cup plus 2 tbsp flour" }]);
       await wrapped.vm.parseIngredients();

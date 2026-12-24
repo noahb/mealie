@@ -25,7 +25,12 @@ from mealie.schema.recipe.recipe_ingredient import (
     RecipeIngredientSubstitution,
     RegisteredParser,
 )
-from mealie.services.parser_services.measurements import amount_notes, nlp_measurements, review_measurement
+from mealie.services.parser_services.measurements import (
+    amount_notes,
+    inspect_ingredient,
+    nlp_measurements,
+    review_measurement,
+)
 
 from . import brute
 from ._base import ABCIngredientParser
@@ -210,6 +215,12 @@ class NLPParser(ABCIngredientParser):
         ing_parts: list[_IngredientPart] = []
 
         parsed_amounts = nlp_measurements(ingredient, tokens, self.data_matcher)
+        if not parsed_amounts and len(ingredient.name) > 1 and len(ingredient.amount) > 1:
+            # In "2 cartons (500 ml) stock" the model can treat cartons and
+            # stock as separate foods. Pairing them would invent a substitution.
+            start = ingredient.amount[1].starting_index
+            if 0 < start < len(tokens) and tokens[start - 1].text == "(":
+                return review_measurement(ingredient.sentence)
         amounts = ingredient.amount[:1] if parsed_amounts else ingredient.amount
         for amount, ing_name in zip_longest(amounts, ingredient.name, fillvalue=None):
             if amount and not ing_name and ing_parts:
@@ -290,6 +301,7 @@ class NLPParser(ABCIngredientParser):
 
         parsed_ingredient = ParsedIngredient(
             input=ingredient.sentence,
+            has_unresolved_amounts=bool(primary.extra_amounts),
             confidence=IngredientConfidence(
                 average=(sum(confidences) / len(confidences)) if confidences else 0,
                 quantity=primary.qty_conf,
@@ -303,21 +315,7 @@ class NLPParser(ABCIngredientParser):
         return self.find_ingredient_match(parsed_ingredient)
 
     async def parse_one(self, ingredient_string: str) -> ParsedIngredient:
-        from ingredient_parser import inspect_parser
-
-        database_units = {}
-        for ingredient_unit in self.data_matcher.units_by_id.values():
-            if ingredient_unit.name:
-                plural_name = ingredient_unit.plural_name or ingredient_unit.name
-                database_units[plural_name] = ingredient_unit.name
-
-            if ingredient_unit.abbreviation:
-                plural_abbr = ingredient_unit.plural_abbreviation or ingredient_unit.abbreviation
-                database_units[plural_abbr] = ingredient_unit.abbreviation
-
-        # Keep the tokens that starting_index refers to, including parentheses and "+".
-        result = inspect_parser(ingredient_string, custom_units=database_units)
-        return self._convert_ingredient(result.PostProcessor.parsed, result.PostProcessor.tokens)
+        return self._convert_ingredient(*inspect_ingredient(ingredient_string, self.data_matcher))
 
     async def parse(self, ingredients: list[str]) -> list[ParsedIngredient]:
         return [await self.parse_one(ingredient) for ingredient in ingredients]

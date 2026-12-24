@@ -177,3 +177,89 @@ def test_parse_and_save_measurements(api_client: TestClient, unique_user: TestUs
     assert (extra["quantity"], extra["unit"]["id"]) == (2, str(units["tablespoon"].id))
     (equivalent,) = saved["equivalents"][0]["amounts"]
     assert (equivalent["quantity"], equivalent["unit"]["id"]) == (134, str(units["gram"].id))
+
+
+def add_batch(
+    client: TestClient, user: TestUser, shopping: ShoppingListOut, recipe: dict, line: dict, scale: float = 1
+) -> None:
+    payload = {"recipeId": recipe["id"], "recipeIncrementQuantity": scale, "recipeIngredients": [line]}
+    result = client.post(
+        api_routes.households_shopping_lists_item_id_recipe(shopping.id), json=[payload], headers=user.token
+    )
+    assert result.status_code == 200, result.text
+
+
+@pytest.mark.parametrize("second_scale", [1, 2.5])
+def test_remove_one_of_two_choices(
+    api_client: TestClient,
+    unique_user: TestUser,
+    measured_recipe: dict,
+    shopping_list: ShoppingListOut,
+    second_scale: float,
+) -> None:
+    line = measured_recipe["recipeIngredient"][0]
+    primary = {**line, "equivalents": []}
+    first, *rest = line["equivalents"][0]["amounts"]
+    alternative = {**primary, **first, "additionalAmounts": rest}
+    add_batch(api_client, unique_user, shopping_list, measured_recipe, primary)
+    add_batch(api_client, unique_user, shopping_list, measured_recipe, alternative, second_scale)
+    url = api_routes.households_shopping_lists_item_id(shopping_list.id)
+    before = api_client.get(url, headers=unique_user.token).json()
+    assert before["recipeReferences"][0]["recipeQuantity"] == 1 + second_scale
+    assert sorted(it["quantity"] for it in before["listItems"]) == [1.25, 2 * second_scale, 4 * second_scale]
+
+    remove = api_routes.households_shopping_lists_item_id_recipe_recipe_id_delete(
+        shopping_list.id, measured_recipe["id"]
+    )
+    if second_scale > 1:
+        # A third batch reuses the first unit after a gap. Unwind across that boundary.
+        add_batch(api_client, unique_user, shopping_list, measured_recipe, primary, 0.5)
+        result = api_client.post(remove, headers=unique_user.token, json={"recipeDecrementQuantity": 2})
+        assert result.status_code == 200
+        assert sorted(it["quantity"] for it in result.json()["listItems"]) == [1.25, 2, 4]
+
+    after = api_client.post(remove, headers=unique_user.token).json()
+    assert [it["quantity"] for it in after["listItems"]] == [1.25]
+    assert [ref["recipeQuantity"] for ref in after["recipeReferences"]] == [1]
+    assert not api_client.post(remove, headers=unique_user.token).json()["listItems"]
+
+
+def test_remove_rounded_equivalent_in_same_unit(
+    api_client: TestClient, unique_user: TestUser, measured_recipe: dict, shopping_list: ShoppingListOut
+) -> None:
+    line = measured_recipe["recipeIngredient"][0]
+    primary = {**line, "equivalents": []}
+    grams = line["equivalents"][1]["amounts"][0]["unit"]
+    alternative = {**primary, "unit": grams, "quantity": 1240, "additionalAmounts": []}
+    add_batch(api_client, unique_user, shopping_list, measured_recipe, primary)
+    add_batch(api_client, unique_user, shopping_list, measured_recipe, alternative)
+    remove = api_routes.households_shopping_lists_item_id_recipe_recipe_id_delete(
+        shopping_list.id, measured_recipe["id"]
+    )
+    after = api_client.post(remove, headers=unique_user.token).json()
+    assert [it["quantity"] for it in after["listItems"]] == pytest.approx([1.25])
+    assert not api_client.post(remove, headers=unique_user.token).json()["listItems"]
+
+
+def test_keep_weight_ounce_separate(
+    api_client: TestClient, unique_user: TestUser, measured_recipe: dict, shopping_list: ShoppingListOut
+) -> None:
+    def unit(name: str) -> dict:
+        saved = unique_user.repos.ingredient_units.create(
+            IngredientUnitSave(
+                name=random_string(10), group_id=unique_user.group_id, standard_quantity=1, standard_unit=name
+            )
+        )
+        return saved.model_dump(mode="json", by_alias=True)
+
+    line = {
+        **measured_recipe["recipeIngredient"][0],
+        "unit": unit("cup"),
+        "additionalAmounts": [{"quantity": 1, "unit": unit("ounce")}],
+        "equivalents": [],
+    }
+    add_batch(api_client, unique_user, shopping_list, measured_recipe, line)
+    data = api_client.get(
+        api_routes.households_shopping_lists_item_id(shopping_list.id), headers=unique_user.token
+    ).json()
+    assert {it["unit"]["standardUnit"]: it["quantity"] for it in data["listItems"]} == {"cup": 1, "ounce": 1}

@@ -36,6 +36,9 @@ class ShoppingListItemRecipeRefCreate(MealieModel):
     recipe_scale: NoneFloat = 1
     """the number of times this recipe has been added"""
 
+    recipe_scale_start: float | None = None
+    """List recipe scale before this contribution was added. Absent for legacy references."""
+
     recipe_note: str | None = None
     """the original note from the recipe"""
 

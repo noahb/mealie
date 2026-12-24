@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
@@ -16,8 +15,6 @@ from mealie.schema.recipe.recipe_ingredient import (
     RecipeIngredientAmount,
     RecipeIngredientEquivalent,
 )
-
-from .parser_utils import convert_vulgar_fractions_to_regular_fractions, extract_quantity_from_string
 
 if TYPE_CHECKING:
     from ingredient_parser.dataclasses import CompositeIngredientAmount, IngredientAmount, LabelledToken
@@ -38,6 +35,7 @@ class Measurements:
 def review_measurement(source: str) -> ParsedIngredient:
     return ParsedIngredient(
         input=source,
+        has_unresolved_amounts=True,
         ingredient=RecipeIngredient(original_text=source, note=source),
         confidence=IngredientConfidence(average=0, quantity=0),
     )
@@ -52,7 +50,22 @@ def resolve_amount(matcher: DataMatcher, quantity: float, *names: str) -> Recipe
     return None
 
 
-_PACKAGES = {"can", "cans", "package", "packages", "jar", "jars", "bag", "bags", "tin", "tins", "box", "boxes"}
+def inspect_ingredient(ingredient_string: str, matcher: DataMatcher) -> tuple[NLPIngredient, list[LabelledToken]]:
+    from ingredient_parser import inspect_parser
+
+    database_units = {}
+    for ingredient_unit in matcher.units_by_id.values():
+        if ingredient_unit.name:
+            plural_name = ingredient_unit.plural_name or ingredient_unit.name
+            database_units[plural_name] = ingredient_unit.name
+
+        if ingredient_unit.abbreviation:
+            plural_abbr = ingredient_unit.plural_abbreviation or ingredient_unit.abbreviation
+            database_units[plural_abbr] = ingredient_unit.abbreviation
+
+    # Keep the tokens that starting_index refers to, including parentheses and "+".
+    result = inspect_parser(ingredient_string, custom_units=database_units)
+    return result.PostProcessor.parsed, result.PostProcessor.tokens
 
 
 def amount_notes(
@@ -66,6 +79,40 @@ def amount_notes(
     if skip_primary:
         return [replace(part, text=f"+ {part.text}") for part in amount.amounts[1:]]
     return [replace(amount.amounts[0], text=amount.text, confidence=amount.confidence)]
+
+
+# Some versions of the parser recognize "can" and "bag" as volume or mass
+# units. Others label the container as part of the food name (e.g. cartons).
+_PACKAGE_NAMES = {
+    "bag",
+    "bar",
+    "bottle",
+    "box",
+    "boxes",
+    "can",
+    "carton",
+    "jar",
+    "pack",
+    "package",
+    "packet",
+    "stick",
+    "tin",
+}
+
+
+def _possible_package(primary: IngredientAmount, tokens: list[LabelledToken], matcher: DataMatcher) -> bool:
+    after_count = primary.starting_index + 1
+    if after_count < len(tokens):
+        word = tokens[after_count].text.casefold()
+        if word in _PACKAGE_NAMES or word.removesuffix("s") in _PACKAGE_NAMES or word == "(":
+            return True
+
+    # Unknown count units may also describe a package. Allow custom units
+    # when the group has explicitly defined a standard conversion.
+    if isinstance(primary.unit, str) and primary.unit:
+        saved = matcher.units_by_alias.get(IngredientUnitModel.normalize(primary.unit))
+        return not saved or not saved.standard_unit
+    return False
 
 
 def nlp_measurements(
@@ -91,6 +138,7 @@ def nlp_measurements(
         return None
 
     result = Measurements()
+    parenthesized: list[RecipeIngredientAmount] = []
     for index, group in enumerate(ingredient.amount):
         if isinstance(group, CompositeIngredientAmount):
             if group.subtractive:
@@ -134,69 +182,80 @@ def nlp_measurements(
         if not 0 < start < len(tokens):
             return None
         connector = tokens[start - 1].text.lower()
-        if connector in {"+", "plus"} and not result.equivalents and len(ingredient.name) <= 1:
+        if parenthesized:
+            if connector not in {"+", "plus"}:
+                return None
+            parenthesized.extend(resolved)
+        elif connector in {"+", "plus"} and not result.equivalents and len(ingredient.name) <= 1:
             result.additional.extend(resolved)
         elif connector in {"(", "/", "or"}:
             if connector != "(" and len(ingredient.name) > 1:
                 return None
-            if str(primary.unit).lower() in _PACKAGES:
+            if _possible_package(primary, tokens, matcher):
                 return None
-            if connector == "(" and (end >= len(tokens) or tokens[end].text != ")"):
-                return None
-            result.equivalents.append(RecipeIngredientEquivalent(amounts=resolved))
+            if connector != "(":
+                result.equivalents.append(RecipeIngredientEquivalent(amounts=resolved))
+            else:
+                parenthesized = resolved
         else:
             return None
 
-    return result
+        # The NLP library can split "(1 cup + 2 tbsp)" into two separate amounts.
+        if parenthesized and end < len(tokens) and tokens[end].text == ")":
+            result.equivalents.append(RecipeIngredientEquivalent(amounts=parenthesized))
+            parenthesized = []
+
+    return None if parenthesized else result
 
 
 def ai_measurements(ingredient: OpenAIIngredient, source: str, matcher: DataMatcher) -> Measurements | None:
-    """Reject invented conversions and incomplete groups. The caller keeps the original line for review."""
-    result = Measurements()
+    """Only accept measurements when the source independently confirms the same groups."""
     if not ingredient.additional_amounts and not ingredient.equivalents:
-        return result
+        return Measurements()
     if (
         not ingredient.quantity
         or not math.isfinite(ingredient.quantity)
         or round(ingredient.quantity, INGREDIENT_QTY_PRECISION) <= 0
-        or (ingredient.unit or "").lower() in _PACKAGES
     ):
         return None
 
-    text = convert_vulgar_fractions_to_regular_fractions(source)
-    # The first number belongs to the primary quantity. It cannot also prove an extra amount.
-    numbers = re.finditer(r"(?:\d+\s+)?\d+/\d+|\d+(?:[.,]\d+)?", text)
-    next(numbers, None)
-
-    def resolve(amount: OpenAIIngredientAmount) -> RecipeIngredientAmount | None:
-        unit = amount.unit.strip()
-        resolved = resolve_amount(matcher, amount.quantity, unit)
-        if not resolved:
-            return None
-
-        # Match each amount once, in source order. Skip range endpoints and subtractions.
-        for match in numbers:
-            if re.search(r"(?:[-–]|\bminus|\bto)\s*$", text[: match.start()], re.IGNORECASE):
-                continue
-            if not re.match(rf"\s*{re.escape(unit)}(?!\w)", text[match.end() :], re.IGNORECASE):
-                continue
-            quantity, _ = extract_quantity_from_string(match[0].replace(",", "."))
-            if math.isclose(quantity, amount.quantity, abs_tol=0.0005):
-                return resolved
+    parsed, tokens = inspect_ingredient(source, matcher)
+    authored = nlp_measurements(parsed, tokens, matcher)
+    if not authored:
         return None
 
-    for amount in ingredient.additional_amounts:
-        if not (extra := resolve(amount)):
-            return None
-        result.additional.append(extra)
+    from ingredient_parser.dataclasses import CompositeIngredientAmount
 
-    for group in ingredient.equivalents:
-        amounts = []
-        for amount in group.amounts:
-            if not (extra := resolve(amount)):
-                return None
-            amounts.append(extra)
-        if not amounts:
+    first = parsed.amount[0]
+    primary = first.amounts[0] if isinstance(first, CompositeIngredientAmount) else first
+    if not math.isclose(float(primary.quantity), ingredient.quantity, abs_tol=0.0005):
+        return None
+    unit = str(primary.unit or "").replace("_", " ")
+    proposed_unit = (ingredient.unit or "").strip()
+    if unit.casefold() != proposed_unit.casefold():
+        actual = resolve_amount(matcher, ingredient.quantity, unit)
+        proposed = resolve_amount(matcher, ingredient.quantity, proposed_unit)
+        if not actual or not proposed or actual.unit.id != proposed.unit.id:
             return None
-        result.equivalents.append(RecipeIngredientEquivalent(amounts=amounts))
-    return result
+
+    def matches(proposed: list[OpenAIIngredientAmount], actual: list[RecipeIngredientAmount]) -> bool:
+        if len(proposed) != len(actual):
+            return False
+        for amount, expected in zip(proposed, actual, strict=True):
+            resolved = resolve_amount(matcher, amount.quantity, amount.unit.strip())
+            if (
+                not resolved
+                or resolved.unit.id != expected.unit.id
+                or not math.isclose(resolved.quantity, expected.quantity, abs_tol=0.0005)
+            ):
+                return False
+        return True
+
+    if not matches(ingredient.additional_amounts, authored.additional):
+        return None
+    if len(ingredient.equivalents) != len(authored.equivalents):
+        return None
+    for group, expected in zip(ingredient.equivalents, authored.equivalents, strict=True):
+        if not matches(group.amounts, expected.amounts):
+            return None
+    return authored

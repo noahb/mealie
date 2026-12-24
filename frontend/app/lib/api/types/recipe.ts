@@ -310,6 +310,7 @@ export interface OrganizerOut {
   recipeCount: number;
 }
 export interface ParsedIngredient {
+  hasUnresolvedAmounts?: boolean;
   input?: string | null;
   confidence?: IngredientConfidence;
   ingredient: RecipeIngredient;

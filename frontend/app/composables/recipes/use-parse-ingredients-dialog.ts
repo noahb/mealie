@@ -119,7 +119,7 @@ export function useParseIngredientsDialog(
     }
 
     // An unresolved secondary amount in the note cannot scale with the recipe.
-    if (ing.ingredient.note?.match(/^\(\+?\s*\d/)) {
+    if (ing.hasUnresolvedAmounts) {
       return true;
     }
 

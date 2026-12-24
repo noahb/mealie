@@ -1,3 +1,4 @@
+import { DECIMAL_PRECISION, FRACTION_DENOMINATORS, MIN_DECIMAL_QUANTITY } from "./measurement-precision";
 import { CUSTOMARY_SYSTEMS, STANDARDIZED_UNITS, type UnitSystem } from "./unit-systems";
 import type { RecipeIngredient, RecipeIngredientAmount } from "~/lib/api/types/recipe";
 
@@ -88,14 +89,14 @@ function simplifiedQuantity(first: Amount, rest: RecipeIngredientAmount[], scale
   const value = total.magnitude * scale / total.firstFactor;
   const close = (rounded: number) => rounded > 0 && Math.abs(rounded - value) <= value * 1e-10;
   if (first.unit?.fraction) {
-    for (const denominator of [1, 2, 3, 4, 8]) {
+    for (const denominator of FRACTION_DENOMINATORS) {
       const rounded = Math.round(value * denominator) / denominator;
       if (close(rounded)) return rounded / scale;
     }
   }
   else {
-    const rounded = Number(value.toPrecision(3));
-    if (rounded >= 0.001 && close(rounded)) return rounded / scale;
+    const rounded = Number(value.toPrecision(DECIMAL_PRECISION));
+    if (rounded >= MIN_DECIMAL_QUANTITY && close(rounded)) return rounded / scale;
   }
   return null;
 }

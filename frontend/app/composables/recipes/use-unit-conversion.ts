@@ -8,6 +8,7 @@ import {
   simplifyMeasurements,
   switchPrimary,
 } from "./ingredient-measurements";
+import { FRACTION_DENOMINATORS } from "./measurement-precision";
 import { CUSTOMARY_SYSTEMS, UNIT_SYSTEMS, type UnitRung, type UnitSystem } from "./unit-systems";
 import type { IngredientUnitCreate, RecipeIngredient } from "~/lib/api/types/recipe";
 
@@ -24,8 +25,6 @@ const FRACTION_ROUNDING_THRESHOLD = 0.05;
 /** Leading digits a rounded decimal may land on, smallest first. */
 const DECIMAL_STEPS = [1, 2, 5];
 
-/** Denominators a rounded fraction may use, coarsest first. */
-const FRACTION_DENOMINATORS = [1, 2, 3, 4, 8];
 const FINEST_DENOMINATOR = Math.max(...FRACTION_DENOMINATORS);
 
 export function canConvertIngredient(ingredient: RecipeIngredient): boolean {

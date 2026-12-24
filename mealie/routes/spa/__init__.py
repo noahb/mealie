@@ -159,7 +159,7 @@ def content_with_meta(group_slug: str, recipe: RecipeOut) -> str:
             components.append(str(quantity))
         if ing.unit:
             components.append(ing._format_unit_for_display())
-        if suffix := ing.measurement_suffix():
+        if suffix := ing.measurement_suffix(decimal=True):
             components.append(suffix)
         if ing.food:
             components.append(ing.food.name)
