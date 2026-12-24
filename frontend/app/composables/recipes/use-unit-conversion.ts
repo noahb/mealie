@@ -1,11 +1,15 @@
-import { CUSTOMARY_SYSTEMS, STANDARDIZED_UNITS, UNIT_SYSTEMS, type StandardizedUnit, type UnitRung, type UnitSystem } from "./unit-systems";
+import {
+  canSwitchPrimary,
+  hasQuantityRange,
+  matchesSystem,
+  measurementTotal,
+  preferredEquivalent,
+  resolveConvertible,
+  simplifyMeasurements,
+  switchPrimary,
+} from "./ingredient-measurements";
+import { CUSTOMARY_SYSTEMS, UNIT_SYSTEMS, type UnitRung, type UnitSystem } from "./unit-systems";
 import type { IngredientUnitCreate, RecipeIngredient } from "~/lib/api/types/recipe";
-
-interface ConvertibleIngredient {
-  quantity: number;
-  standardQuantity: number;
-  standard: StandardizedUnit;
-}
 
 /**
  * How far a rounded quantity may sit from the true one, as a share of it: 0.025 is 2.5% out.
@@ -24,33 +28,11 @@ const DECIMAL_STEPS = [1, 2, 5];
 const FRACTION_DENOMINATORS = [1, 2, 3, 4, 8];
 const FINEST_DENOMINATOR = Math.max(...FRACTION_DENOMINATORS);
 
-/**
- * Resolve the values needed to convert an ingredient, or null if it can't be converted.
- *
- * An ingredient is only convertible if its unit was matched to a standardized unit when it was
- * created. standardUnit is a free-form string on the wire, so it's checked against the table
- * rather than trusted. Volume never becomes weight — that needs a density per food, which we
- * don't store — so anything unrecognized is left alone rather than guessed at.
- */
-function resolveConvertible(ingredient: RecipeIngredient): ConvertibleIngredient | null {
-  // Converting just the first term could duplicate an authored equivalent or mix systems.
-  if (ingredient.additionalAmounts?.length || ingredient.equivalents?.length) {
-    return null;
-  }
-  const { quantity, unit } = ingredient;
-  if (!quantity || !unit?.standardUnit || !unit.standardQuantity) {
-    return null;
-  }
-
-  const standard = STANDARDIZED_UNITS[unit.standardUnit];
-  if (!standard) {
-    return null;
-  }
-
-  return { quantity, standardQuantity: unit.standardQuantity, standard };
-}
-
 export function canConvertIngredient(ingredient: RecipeIngredient): boolean {
+  if (hasQuantityRange(ingredient) && (ingredient.additionalAmounts?.length || ingredient.equivalents?.length)) return false;
+  if (ingredient.equivalents?.length && canSwitchPrimary(ingredient)
+    && (preferredEquivalent(ingredient, "us") >= 0 || preferredEquivalent(ingredient, "metric") >= 0)) return true;
+  if (ingredient.additionalAmounts?.length) return !!measurementTotal(ingredient, ingredient.additionalAmounts);
   return resolveConvertible(ingredient) !== null;
 }
 
@@ -186,7 +168,7 @@ export function useUnitConversion() {
    *
    * Ingredients that can't be converted are returned unchanged, with the same object identity.
    */
-  function convertIngredient(ingredient: RecipeIngredient, system: UnitSystem, scale = 1): RecipeIngredient {
+  function convertSingle(ingredient: RecipeIngredient, system: UnitSystem, scale: number): RecipeIngredient {
     const convertible = resolveConvertible(ingredient);
     if (!convertible) {
       return ingredient;
@@ -209,6 +191,34 @@ export function useUnitConversion() {
       quantity: displayed / scale,
       unit: unitFromRung(rung),
     };
+  }
+
+  function convertIngredient(ingredient: RecipeIngredient, system: UnitSystem | null, scale = 1, simplify = false): RecipeIngredient {
+    if (!Number.isFinite(scale) || scale <= 0) return ingredient;
+    if (!system) return simplify ? simplifyMeasurements(ingredient, scale) : ingredient;
+    if (!ingredient.additionalAmounts?.length && !ingredient.equivalents?.length) {
+      return convertSingle(ingredient, system, scale);
+    }
+
+    let result = ingredient;
+    if (!hasQuantityRange(ingredient) && !matchesSystem(ingredient, system)) {
+      const index = preferredEquivalent(ingredient, system);
+      if (index >= 0) {
+        result = switchPrimary(ingredient, index);
+      }
+      else if (ingredient.additionalAmounts?.length) {
+        // Round the whole measurement once. Never add an equivalent to its primary.
+        const total = measurementTotal(ingredient, ingredient.additionalAmounts);
+        if (total) {
+          const { rung, quantity } = roundToRung(UNIT_SYSTEMS[system][total.dimension], total.magnitude * scale);
+          result = { ...ingredient, quantity: quantity / scale, unit: unitFromRung(rung), additionalAmounts: [] };
+        }
+      }
+      else {
+        result = convertSingle(ingredient, system, scale);
+      }
+    }
+    return simplify ? simplifyMeasurements(result, scale) : result;
   }
 
   return { convertIngredient };

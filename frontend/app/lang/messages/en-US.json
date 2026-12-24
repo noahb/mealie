@@ -579,6 +579,7 @@
     "notes": "Notes",
     "add-section": "Add Section",
     "clear-section": "Clear Section",
+    "make-primary-measurement": "Make Primary",
     "add-measurement": "Add Measurement",
     "measurement-amount": "Measurement Amount",
     "add-amount": "Add Amount",
@@ -709,6 +710,9 @@
     "recipe-actions": "Recipe Actions",
     "unit-system": {
       "as-written": "As written",
+      "simplify": "Simplify mixed amounts",
+      "simplified": "Simplified",
+      "simplify-example": "Show 3 tbsp + 3 tsp as 4 tbsp",
       "metric": "Metric",
       "metric-with-hint": "Metric (g, ml)",
       "imperial": "Imperial",
@@ -873,6 +877,10 @@
     "untagged-recipes": "Untagged Recipes"
   },
   "shopping-list": {
+    "preferred-measurement": "Preferred measurement",
+    "measurement-hint": "Use a measurement from the recipe. You can change it for each ingredient below.",
+    "primary-measurement": "Recipe primary",
+    "choose-measurement": "Choose a measurement for {ingredient}",
     "all-lists": "All Lists",
     "create-shopping-list": "Create Shopping List",
     "ingredient-of-recipe": "Ingredient of {recipe}",

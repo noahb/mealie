@@ -70,7 +70,13 @@
 
     Enter the quantity and select a unit. Select **Save**. To change a measurement, select it again. To remove it, select its × button.
 
-    Mealie scales all the measurements together. The shopping list counts only the first measurement and its extra amounts. It combines compatible units and keeps separate items for other units.
+    To change the first measurement, select **Make Primary** beside an equivalent. Mealie moves the old primary and its extra amounts into that equivalent. Both measurements need units from your group.
+
+    Mealie scales all measurements together. Open **As written** beside the serving controls to choose **Metric** or **Imperial**. Mealie prefers a measurement from the recipe. If none matches, it converts compatible units together.
+
+    Select **Simplify mixed amounts** to show `3 tbsp + 3 tsp` as `4 tbsp`. Mealie keeps the terms separate if the total needs rounding. Select **As written** to reset the display. These choices do not change the recipe.
+
+    In **Add to List**, choose a preferred measurement or select an amount below an ingredient. Mealie uses the primary measurement if no equivalent matches your preference. The list counts only the selected measurement and its extra amounts. Your browser saves the shopping preference separately from the recipe display preference.
 
     The Natural Language Processor and AI Parser can also read measurements such as `1 cup plus 2 tbsp (134 g) flour`. Check the amounts before saving. Extra units must already exist in your group. Numbers left in notes do not scale. Parsing again keeps any measurements you have edited.
 

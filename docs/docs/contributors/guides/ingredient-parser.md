@@ -34,7 +34,7 @@ The NLP parser uses the package's composite amounts for sums such as `1 lb 2 oz`
 For `1 cup + 2 tbsp (134 g) flour`, set the primary quantity to 1 and the unit to cup.
 
 - Put the 2 tbsp amount in `additionalAmounts`. The shopping list adds these amounts to the primary quantity.
-- Put the 134 g amount in `equivalents[0].amounts`. Each equivalent describes the full measurement. The shopping list ignores equivalents.
+- Put the 134 g amount in `equivalents[0].amounts`. Each equivalent describes the full measurement. The shopping list counts only the measurement the user selects. It uses the primary by default.
 
 Each amount contains a positive `quantity` and a `unit` object from the group's units. Each equivalent needs at least one amount.
 

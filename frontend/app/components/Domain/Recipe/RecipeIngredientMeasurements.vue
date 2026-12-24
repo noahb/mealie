@@ -5,7 +5,7 @@
         <span>+</span>
         <v-chip
           closable
-          :close-label="$t('general.delete')"
+          close-label="general.delete"
           @click="edit('primary', index)"
           @click:close="ingredient.additionalAmounts.splice(index, 1)"
         >
@@ -23,13 +23,21 @@
         <span v-if="index">+</span>
         <v-chip
           closable
-          :close-label="$t('general.delete')"
+          close-label="general.delete"
           @click="edit(group, index)"
           @click:close="removeEquivalentAmount(group, groupIndex, index)"
         >
           {{ amount.quantity }} {{ amount.unit.name }}
         </v-chip>
       </template>
+      <v-btn
+        v-if="canSwitchPrimary(ingredient)"
+        size="small"
+        variant="text"
+        @click="ingredient = switchPrimary(ingredient, groupIndex)"
+      >
+        {{ $t("recipe.make-primary-measurement") }}
+      </v-btn>
       <v-btn size="small" variant="text" color="primary" @click="edit(group)">
         + {{ $t("recipe.add-amount") }}
       </v-btn>
@@ -92,6 +100,7 @@
 </template>
 
 <script setup lang="ts">
+import { canSwitchPrimary, switchPrimary } from "~/composables/recipes/ingredient-measurements";
 import { useUnitStore } from "~/composables/store";
 import { useSearch } from "~/composables/use-search";
 import type { IngredientUnitOut, RecipeIngredient, RecipeIngredientAmount, RecipeIngredientEquivalent } from "~/lib/api/types/recipe";

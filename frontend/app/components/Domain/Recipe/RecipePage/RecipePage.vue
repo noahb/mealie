@@ -282,7 +282,7 @@ const { pageMode, setMode, isEditForm, isEditJSON, isCookMode, isEditMode, isPar
 const { deactivateNavigationWarning } = useNavigationWarning();
 const scale = ref(1);
 
-const { unitSystem } = useUnitSystem();
+const { unitSystem, simplify, isConverting } = useUnitSystem();
 const { convertIngredient } = useUnitConversion();
 
 /**
@@ -295,14 +295,14 @@ const { convertIngredient } = useUnitConversion();
  * display-only and never reaches anything that saves.
  */
 const displayedRecipe = computed<RecipeOut>(() => {
-  if (isEditMode.value || !unitSystem.value) {
+  if (isEditMode.value || !isConverting.value) {
     return recipe.value;
   }
 
   return {
     ...recipe.value,
     recipeIngredient: recipe.value.recipeIngredient.map(
-      ingredient => convertIngredient(ingredient, unitSystem.value!, scale.value),
+      ingredient => convertIngredient(ingredient, unitSystem.value, scale.value, simplify.value),
     ),
   };
 });
