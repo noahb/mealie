@@ -1,6 +1,27 @@
 <template>
+  <span
+    v-if="inlineParts.length"
+    class="recipe-substitutions-inline"
+  >
+    <template v-for="(part, i) in inlineParts" :key="i">
+      <template v-if="part.type === 'literal'">
+        {{ part.text }}
+      </template>
+      <template v-else-if="part.substitution.substituteFood">
+        <span class="substitution-inline-food">{{ substitutionFoodName(part.substitution, pluralFood) }}</span>
+        <span v-if="part.substitution.note" class="substitution-inline-caveat">
+          (<SafeMarkdown class="substitution-inline-note" :source="part.substitution.note" />)
+        </span>
+      </template>
+      <SafeMarkdown
+        v-else-if="part.substitution.note"
+        class="substitution-inline-note"
+        :source="part.substitution.note"
+      />
+    </template>
+  </span>
   <v-menu
-    v-if="hasSubstitutions"
+    v-if="foodSubstitutions.length"
     location="bottom start"
     max-width="360"
   >
@@ -20,16 +41,12 @@
     </template>
     <v-card class="ingredient-substitutions">
       <v-card-text class="py-2 px-3 text-body-2">
-        <div
-          v-for="section, sectionIndex in sections"
-          :key="section.key"
-          :class="[section.dimmed ? 'food-substitutions' : '', sectionIndex ? 'mt-5' : '']"
-        >
+        <div class="food-substitutions">
           <div class="text-caption font-weight-medium substitution-header">
-            {{ section.title }}
+            {{ $t("recipe.commonly-substituted-with") }}
           </div>
           <div
-            v-for="substitution, i in section.items"
+            v-for="substitution, i in foodSubstitutions"
             :key="i"
             class="substitution"
           >
@@ -49,6 +66,7 @@
 
 <script setup lang="ts">
 import { substitutionFoodName, useFoodPlurality, useIngredientSubstitutions } from "~/composables/recipes";
+import { useLocales } from "~/composables/use-locales";
 import type { IngredientFoodSubstitution, RecipeIngredient } from "~/lib/api/types/recipe";
 
 interface Props {
@@ -60,40 +78,52 @@ const props = withDefaults(defineProps<Props>(), {
   scale: 1,
 });
 
-const i18n = useI18n();
-const { recipeSubstitutions, foodSubstitutions, hasSubstitutions } = useIngredientSubstitutions(() => props.ingredient);
+const { locale } = useLocales();
+const { recipeSubstitutions, foodSubstitutions } = useIngredientSubstitutions(() => props.ingredient);
 
 // a substitute stands in for the food at this line's quantity and unit, so it takes the same
-// plural form the food itself does -- both sections alike, since they sit under the one line
+// plural form the food itself does
 const { shouldPluralizeFood } = useFoodPlurality();
 const pluralFood = computed(() => shouldPluralizeFood(props.ingredient, props.scale));
 
-interface SubstitutionSection {
-  key: string;
-  title: string;
-  items: IngredientFoodSubstitution[];
-  dimmed: boolean;
-}
+type InlinePart
+  = | { type: "literal"; text: string }
+    | { type: "substitution"; substitution: IngredientFoodSubstitution };
 
-// what this recipe says comes first and at full strength; what the food suggests everywhere
-// sits behind it, and says so, which is what makes the first heading need no qualifier
-const sections = computed<SubstitutionSection[]>(() => [
-  {
-    key: "recipe",
-    title: i18n.t("recipe.substitutions"),
-    items: recipeSubstitutions.value,
-    dimmed: false,
-  },
-  {
-    key: "food",
-    title: i18n.t("recipe.commonly-substituted-with"),
-    items: foodSubstitutions.value,
-    dimmed: true,
-  },
-].filter(section => section.items.length));
+const inlineParts = computed<InlinePart[]>(() => {
+  const subs = recipeSubstitutions.value;
+  if (!subs.length) {
+    return [];
+  }
+
+  const formatter = new Intl.ListFormat(locale.value || "en-US", { type: "disjunction" });
+  const tokens = ["0", ...subs.map((_, index) => String(index + 1))];
+  // Drop the leading primary-ingredient sentinel so the remaining literals carry the active
+  // locale's disjunction grammar (e.g. " or A", ", A, or B", " oder A").
+  return formatter.formatToParts(tokens).slice(1).map((part) => {
+    if (part.type === "element") {
+      const substitution = subs[Number(part.value) - 1]!;
+      return { type: "substitution", substitution };
+    }
+    return { type: "literal", text: part.value };
+  });
+});
 </script>
 
 <style lang="scss" scoped>
+.recipe-substitutions-inline {
+  opacity: 0.75;
+
+  .substitution-inline-note {
+    display: inline;
+
+    :deep(p) {
+      display: inline;
+      margin: 0;
+    }
+  }
+}
+
 .ingredient-substitutions {
   .substitution-header {
     border-bottom: thin solid rgba(var(--v-theme-on-surface), 0.12);
