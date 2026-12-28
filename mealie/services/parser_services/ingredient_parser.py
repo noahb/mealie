@@ -101,6 +101,19 @@ class _IngredientPart:
     food_conf: float = 0
 
     @property
+    def component_confidences(self) -> list[float]:
+        """Only include components the parser found on the primary ingredient."""
+        confidences: list[float] = []
+
+        if self.qty:
+            confidences.append(self.qty_conf)
+        if self.unit:
+            confidences.append(self.unit_conf)
+        if self.food:
+            confidences.append(self.food_conf)
+        return confidences
+
+    @property
     def avg_conf(self) -> float:
         confs = [self.qty_conf, self.unit_conf, self.food_conf]
         return sum(confs) / len(confs)
@@ -316,14 +329,7 @@ class NLPParser(ABCIngredientParser):
         primary = ing_parts[0]
         if bounds and bounds[0] != bounds[1] and primary.qty_max is None:
             return needs_review(ingredient.sentence)
-        confidences: list[float] = []
-
-        if primary.qty:
-            confidences.append(primary.qty_conf)
-        if primary.unit:
-            confidences.append(primary.unit_conf)
-        if primary.food:
-            confidences.append(primary.food_conf)
+        confidences = primary.component_confidences
         if note:
             confidences.append(note_conf)
         if parsed_amounts:
