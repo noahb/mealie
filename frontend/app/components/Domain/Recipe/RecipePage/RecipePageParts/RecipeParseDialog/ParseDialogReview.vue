@@ -27,7 +27,7 @@
           @end="drag = false"
         >
           <TransitionGroup type="transition">
-            <v-lazy v-for="(ingredient, index) in parsedIngs" :key="index">
+            <v-lazy v-for="(ingredient, index) in parsedIngs" :key="ingredient.ingredient.referenceId ?? index">
               <RecipeIngredientEditor
                 v-model="ingredient.ingredient"
                 enable-drag-handle

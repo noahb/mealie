@@ -478,11 +478,14 @@ class ShoppingListService:
         scale: float = 1,
         recipe_ingredients: list[RecipeIngredient] | None = None,
         skip_on_hand: bool | None = None,
+        skip_optional: bool | None = None,
     ) -> list[ShoppingListItemCreate]:
         """Generates a list of new list items based on a recipe"""
 
         if skip_on_hand is None:
             skip_on_hand = recipe_ingredients is None
+        if skip_optional is None:
+            skip_optional = recipe_ingredients is None
 
         if recipe_ingredients is None:
             group_recipes_repo = get_repositories(
@@ -494,28 +497,46 @@ class ShoppingListService:
 
             recipe_ingredients = recipe.recipe_ingredient
 
+        food_ids = {
+            ingredient.food.id
+            for ingredient in recipe_ingredients
+            if ingredient.referenced_recipe is None
+            and not (skip_optional and ingredient.optional)
+            and ingredient.food
+            and ingredient.food.id
+        }
+        foods_by_id = {food.id: food for food in self.repos.ingredient_foods.get_by_ids(food_ids)} if food_ids else {}
+
         list_items: list[ShoppingListItemCreate] = []
         pending: list[ShoppingListItemCreate] = []
         for ingredient in recipe_ingredients:
+            if skip_optional and ingredient.optional:
+                continue
+
+            quantity = ingredient.upper_quantity or 0
             sub_recipe = ingredient.referenced_recipe
             if sub_recipe is not None and sub_recipe.id is not None:
                 # Recursively process sub-recipe ingredients
-                sub_scale = (ingredient.quantity or 1) * scale
+                sub_scale = (quantity or 1) * scale
                 sub_items = self.get_shopping_list_items_from_recipe(
                     list_id,
                     sub_recipe.id,
                     sub_scale,
                     sub_recipe.recipe_ingredient,
                     skip_on_hand,
+                    skip_optional,
                 )
                 list_items.extend(sub_items)
                 continue
 
-            if isinstance(ingredient.food, IngredientFoodOut):
-                if skip_on_hand and self._is_on_hand(list_id, ingredient.food):
+            if ingredient.food and ingredient.food.id:
+                resolved_food = foods_by_id.get(ingredient.food.id)
+                if resolved_food is None:
                     continue
-                food_id = ingredient.food.id
-                label_id = ingredient.food.label_id
+                if skip_on_hand and self._is_on_hand(list_id, resolved_food):
+                    continue
+                food_id = resolved_food.id
+                label_id = resolved_food.label_id
             else:
                 food_id = None
                 label_id = None
@@ -529,14 +550,14 @@ class ShoppingListService:
             new_item = ShoppingListItemCreate(
                 shopping_list_id=list_id,
                 note=ingredient.note,
-                quantity=ingredient.quantity * scale if ingredient.quantity else 0,
+                quantity=quantity * scale,
                 food_id=food_id,
                 label_id=label_id,
                 unit_id=unit_id,
                 recipe_references=[
                     ShoppingListItemRecipeRefCreate(
                         recipe_id=recipe_id,
-                        recipe_quantity=ingredient.quantity,
+                        recipe_quantity=quantity,
                         recipe_scale=scale,
                         recipe_note=ingredient.note or None,
                     )
@@ -667,8 +688,7 @@ class ShoppingListService:
             # checked items are left as they are, even if they still reference the recipe
             if item.checked:
                 continue
-            if item.food is not None and self._is_on_hand(list_id, item.food):
-                continue
+            # An explicit selection can include an on-hand food. Its recipe reference still applies.
             found = False
 
             refs = cast(list[ShoppingListItemRecipeRefOut], item.recipe_references)

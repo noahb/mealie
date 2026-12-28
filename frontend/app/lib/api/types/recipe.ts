@@ -324,6 +324,8 @@ export interface RecipeIngredient {
   display?: string;
   title?: string | null;
   originalText?: string | null;
+  quantityMax?: number | null;
+  optional?: boolean;
   substitutions?: RecipeIngredientSubstitution[];
   referenceId?: string;
   additionalAmounts?: RecipeIngredientAmount[];
@@ -529,6 +531,7 @@ export interface RecipeSuggestionQuery {
   includeFoodsOnHand?: boolean;
   includeToolsOnHand?: boolean;
   includeSubstitutions?: boolean;
+  ignoreOptionalIngredients?: boolean;
 }
 export interface RecipeSuggestionResponse {
   items: RecipeSuggestionResponseItem[];

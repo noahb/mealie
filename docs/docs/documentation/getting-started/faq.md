@@ -36,6 +36,14 @@
 
     Scaling up this recipe or adding it to a Shopping List will now smartly take care of ingredient amounts and duplicate combinations.
 
+??? question "How do I enter a range for an ingredient?"
+
+    Edit the recipe and select **Add Range** next to the quantity. Enter a minimum above zero and a larger maximum. Both values use the same unit. Select **Remove Range** to keep only the minimum.
+
+    Mealie scales both values. For example, if you double a recipe that calls for 2–3 eggs, the recipe shows 4–6 eggs. The shopping list uses the maximum and adds 6 eggs.
+
+    If a note contains a range, parse the ingredient or enter the two values yourself. Mealie leaves existing notes unchanged.
+
 
 ??? question "How do I enable Nutritional Values?"
 

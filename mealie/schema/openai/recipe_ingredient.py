@@ -19,6 +19,7 @@ class OpenAIIngredient(OpenAIBase):
         0,
         description="The numerical quantity as a whole number or float. Convert fractions to decimals.",
     )
+    quantity_max: float | None = Field(None, description="Upper bound of an explicit quantity range, otherwise null.")
     unit: str | None = Field(
         None,
         description="The unit of measurement, e.g., 'cups', 'lbs', 'teaspoons'.",
@@ -46,6 +47,13 @@ class OpenAIIngredient(OpenAIBase):
             "Alternative foods the source explicitly offers for this ingredient, "
             "e.g. '1 cup chicken stock (or broth)' -> ['broth']. "
             "Only include alternatives stated in the text. Never suggest your own."
+        ),
+    )
+    optional: bool = Field(
+        False,
+        description=(
+            "True only when the text explicitly states the ingredient is optional "
+            "(e.g., '(optional)', ', optional', 'if desired'). False for phrases like 'to taste'."
         ),
     )
 

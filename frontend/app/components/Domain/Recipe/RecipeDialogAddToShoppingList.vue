@@ -148,6 +148,7 @@
                   class="text-center"
                 >
                   {{ recipeSection.recipeName }}
+                  <span v-if="recipeSection.optional" class="ms-1">{{ $t("recipe.optional-marker") }}</span>
                   <v-tooltip v-if="recipeSection.parentRecipe?.name" location="top">
                     <template #activator="{ props: tooltipProps }">
                       <v-icon
@@ -198,28 +199,90 @@
                   v-for="(ingredientData, i) in ingredientSection.ingredients"
                   :key="recipeSection.recipeId + recipeSectionIndex + ingredientSectionIndex + i"
                   density="compact"
-                  @click="recipeIngredientSections[recipeSectionIndex]
-                    .ingredientSections[ingredientSectionIndex]
-                    .ingredients[i].checked = !recipeIngredientSections[recipeSectionIndex]
-                      .ingredientSections[ingredientSectionIndex]
-                      .ingredients[i]
-                      .checked"
+                  @click="ingredientData.checked = !ingredientData.checked"
                 >
                   <v-container class="pa-0 ma-0">
-                    <v-row no-gutters>
+                    <v-row no-gutters class="align-start flex-nowrap">
                       <v-checkbox
                         hide-details
                         :model-value="ingredientData.checked"
-                        :aria-label="parseIngredientText(ingredientData.ingredient, recipeSection.recipeScale, false)"
-                        class="pt-0 my-auto py-auto mr-2"
+                        :aria-label="parseIngredientText(shoppingListPreview(activeIngredient(ingredientData)), recipeSection.recipeScale, false)"
+                        class="pt-0 my-auto py-auto mr-2 flex-shrink-0"
                         color="secondary"
                         density="compact"
                       />
-                      <div :key="`${ingredientData.ingredient?.quantity || 'no-qty'}-${i}`" class="pa-auto my-auto">
+                      <div :key="`${ingredientData.ingredient?.quantity || 'no-qty'}-${i}`" class="pa-auto my-auto flex-grow-1 ingredient-content">
                         <RecipeIngredientListItem
-                          :ingredient="ingredientData.ingredient"
+                          :ingredient="shoppingListPreview(activeIngredient(ingredientData))"
                           :scale="recipeSection.recipeScale"
                         />
+                        <div
+                          v-if="ingredientData.onHandSubstituteName && !ingredientData.selected"
+                          class="text-caption text-medium-emphasis"
+                        >
+                          {{ $t("shopping-list.on-hand-substitute", { food: ingredientData.onHandSubstituteName }) }}
+                        </div>
+                        <div
+                          v-if="ingredientData.options.length"
+                          class="mt-1"
+                          @click.stop
+                        >
+                          <v-menu location="bottom start" max-width="360">
+                            <template #activator="{ props: menuProps }">
+                              <v-chip
+                                v-bind="menuProps"
+                                size="x-small"
+                                class="substitution-chip"
+                                :variant="ingredientData.selected ? 'tonal' : 'outlined'"
+                                :color="ingredientData.selected ? 'primary' : undefined"
+                                :prepend-icon="$globals.icons.swapHorizontal"
+                                :aria-label="$t('shopping-list.choose-ingredient-option')"
+                              >
+                                {{
+                                  ingredientData.selected
+                                    ? substitutionOptionLabel(
+                                      ingredientData.selected,
+                                      shouldPluralizeFood(ingredientData.ingredient, recipeSection.recipeScale),
+                                    )
+                                    : $t("shopping-list.use-substitute")
+                                }}
+                              </v-chip>
+                            </template>
+                            <v-list density="compact">
+                              <v-list-item
+                                :active="!ingredientData.selected"
+                                @click="selectSubstitution(ingredientData)"
+                              >
+                                <template #prepend>
+                                  <v-icon size="small">
+                                    {{ !ingredientData.selected ? $globals.icons.check : "" }}
+                                  </v-icon>
+                                </template>
+                                <v-list-item-title>
+                                  {{ parseIngredientText(shoppingListPreview(ingredientData.ingredient), recipeSection.recipeScale, false) }}
+                                </v-list-item-title>
+                              </v-list-item>
+                              <v-list-item
+                                v-for="(sub, subIdx) in ingredientData.options"
+                                :key="subIdx"
+                                :active="ingredientData.selected === sub"
+                                @click="selectSubstitution(ingredientData, sub)"
+                              >
+                                <template #prepend>
+                                  <v-icon size="small">
+                                    {{ ingredientData.selected === sub ? $globals.icons.check : "" }}
+                                  </v-icon>
+                                </template>
+                                <v-list-item-title>
+                                  {{ substitutionOptionLabel(sub, shouldPluralizeFood(ingredientData.ingredient, recipeSection.recipeScale)) }}
+                                </v-list-item-title>
+                                <v-list-item-subtitle v-if="isSubstitutionOnHand(sub)">
+                                  {{ $t("shopping-list.on-hand") }}
+                                </v-list-item-subtitle>
+                              </v-list-item>
+                            </v-list>
+                          </v-menu>
+                        </div>
                       </div>
                     </v-row>
                     <div
@@ -275,14 +338,22 @@
 
 <script setup lang="ts">
 import { toRefs } from "@vueuse/core";
+import { shoppingListPreview, shoppingListRecipeSections } from "~/composables/recipes/shopping-list-ingredients";
 import { useUserApi } from "~/composables/api";
-import { useIngredientTextParser } from "~/composables/recipes";
+import {
+  allIngredientSubstitutions,
+  buildSubstitutedIngredient,
+  findOnHandSubstituteFood,
+  substitutionOptionLabel,
+  useFoodPlurality,
+  useIngredientTextParser,
+} from "~/composables/recipes";
 import { useNewShoppingListForm } from "~/composables/shopping-list-page/use-add-to-shopping-list-dialog";
 import { alert } from "~/composables/use-toast";
 import { matchesSystem, shoppingMeasurements } from "~/composables/recipes/ingredient-measurements";
 import { useShoppingListPreferences } from "~/composables/use-users/preferences";
 import type { RecipeIngredient, ShoppingListAddRecipeParamsBulk, ShoppingListSummary } from "~/lib/api/types/household";
-import type { RecipeOut, RecipeDraft, RecipeSummary } from "~/lib/api/types/recipe";
+import type { IngredientFoodOut, IngredientFoodSubstitution, RecipeDraft, RecipeOut, RecipeSummary } from "~/lib/api/types/recipe";
 import RecipeIngredientListItem from "./RecipeIngredientListItem.vue";
 
 /** Ingredients are fetched on demand when the caller only has a summary. */
@@ -295,6 +366,10 @@ export interface ShoppingListIngredient {
   measurements?: RecipeIngredient[];
   checked: boolean;
   ingredient: RecipeIngredient;
+  options: IngredientFoodSubstitution[];
+  selected?: IngredientFoodSubstitution;
+  primaryChecked?: boolean;
+  onHandSubstituteName?: string;
 }
 
 export interface ShoppingListIngredientSection {
@@ -306,6 +381,7 @@ export interface ShoppingListRecipeIngredientSection {
   recipeId: string;
   recipeName: string;
   recipeScale: number;
+  optional: boolean;
   ingredientSections: ShoppingListIngredientSection[];
   parentRecipe?: Pick<RecipeDraft, "name">;
 }
@@ -330,9 +406,12 @@ const auth = useMealieAuth();
 const api = useUserApi();
 const preferences = useShoppingListPreferences();
 const { parseIngredientText } = useIngredientTextParser();
+const { shouldPluralizeFood } = useFoodPlurality();
 const router = useRouter();
 const { form: newListForm, reset: resetNewListForm, create: createShoppingList } = useNewShoppingListForm();
 const ready = ref(false);
+
+const foodsById = ref<Map<string, IngredientFoodOut>>(new Map());
 
 // Capture values at initialization to avoid reactive updates
 const currentHouseholdSlug = ref("");
@@ -356,9 +435,9 @@ watch([dialog, () => preferences.value.viewAllLists], () => {
       list => preferences.value.viewAllLists || list.userId === auth.user.value?.id,
     );
 
-    if (filteredShoppingLists.value.length === 1 && !state.shoppingListShowAllToggled) {
-      selectedShoppingList.value = filteredShoppingLists.value[0];
-      openShoppingListIngredientDialog(selectedShoppingList.value);
+    const [firstList] = filteredShoppingLists.value;
+    if (firstList && filteredShoppingLists.value.length === 1 && !state.shoppingListShowAllToggled) {
+      openShoppingListIngredientDialog(firstList);
     }
     else {
       state.shoppingListDialog = true;
@@ -371,123 +450,119 @@ watch([dialog, () => preferences.value.viewAllLists], () => {
 });
 
 function buildIngredientSections(ingredients: ShoppingListIngredient[]): ShoppingListIngredientSection[] {
-  let currentTitle = "";
-  const onHandIngs: ShoppingListIngredient[] = [];
-  const sections = ingredients.reduce((acc, ing) => {
-    if (ing.ingredient.title) {
-      currentTitle = ing.ingredient.title;
+  const sections: ShoppingListIngredientSection[] = [];
+  for (const row of ingredients) {
+    let section = sections.at(-1);
+    const title = row.ingredient.title;
+    if (!section || (title && title !== section.sectionName)) {
+      section = { sectionName: title || "", ingredients: [] };
+      sections.push(section);
     }
-
-    if (!acc.length || currentTitle !== acc[acc.length - 1].sectionName) {
-      if (acc.length) {
-        acc[acc.length - 1].ingredients.push(...onHandIngs);
-        onHandIngs.length = 0;
-      }
-      acc.push({ sectionName: currentTitle, ingredients: [] });
-    }
-
-    const householdsWithFood = ing.ingredient?.food?.householdsWithIngredientFood || [];
-    if (householdsWithFood.includes(currentHouseholdSlug.value)) {
-      onHandIngs.push(ing);
-      return acc;
-    }
-
-    acc[acc.length - 1].ingredients.push(ing);
-    return acc;
-  }, [] as ShoppingListIngredientSection[]);
-
-  if (sections.length) {
-    sections[sections.length - 1].ingredients.push(...onHandIngs);
+    section.ingredients.push(row);
   }
   return sections;
 }
 
-async function consolidateRecipesIntoSections(recipes: RecipeWithScale[]) {
-  const recipeSectionMap = new Map<string, ShoppingListRecipeIngredientSection>();
+function buildShoppingListIngredient(ingredient: RecipeIngredient, parentOptional = false): ShoppingListIngredient {
+  return {
+    ingredient,
+    checked: !parentOptional && !ingredient.optional,
+    options: allIngredientSubstitutions(ingredient),
+  };
+}
 
-  function addSubRecipeToMap(ing: RecipeIngredient, parentQuantity: number, parentScale: number, parentRecipe: Pick<RecipeDraft, "name">) {
-    const subRecipe = ing.referencedRecipe!;
-    const key = subRecipe.id || subRecipe.slug || "";
-    const ownIngs: ShoppingListIngredient[] = [];
-    const subRefIngs: RecipeIngredient[] = [];
-
-    for (const subIng of subRecipe.recipeIngredient ?? []) {
-      if (subIng.referencedRecipe) {
-        subRefIngs.push(subIng);
-      }
-      else {
-        const householdsWithFood = subIng.food?.householdsWithIngredientFood || [];
-        ownIngs.push({
-          checked: !householdsWithFood.includes(currentHouseholdSlug.value),
-          ingredient: subIng,
-        });
+async function prepareSubstitutions() {
+  const sections = recipeIngredientSections.value.flatMap(recipe => recipe.ingredientSections);
+  const rows = sections.flatMap(section => section.ingredients);
+  const ids = new Set<string>();
+  for (const row of rows) {
+    for (const option of row.options) {
+      const id = option.substituteFood?.id || option.substituteFoodId;
+      if (id) {
+        ids.add(id);
       }
     }
-
-    recipeSectionMap.set(key, {
-      recipeId: subRecipe.id || "",
-      recipeName: subRecipe.name || "",
-      recipeScale: parentQuantity * parentScale,
-      ingredientSections: buildIngredientSections(ownIngs),
-      parentRecipe,
-    });
-
-    subRefIngs.forEach(subIng => addSubRecipeToMap(subIng, (ing.quantity || 1) * (subIng.quantity || 1), parentScale, subRecipe));
   }
 
+  // Bound the query string for meal plans with many distinct alternatives.
+  const foodIds = [...ids];
+  const foods = new Map<string, IngredientFoodOut>();
+  const batchSize = 50;
+  for (let i = 0; i < foodIds.length; i += batchSize) {
+    const queryFilter = `id IN ${JSON.stringify(foodIds.slice(i, i + batchSize))}`;
+    const { data } = await api.foods.getAll(1, -1, { queryFilter });
+    for (const food of data?.items ?? []) {
+      foods.set(food.id, food);
+    }
+  }
+  foodsById.value = foods;
+
+  const household = currentHouseholdSlug.value;
+  for (const section of sections) {
+    const needed: ShoppingListIngredient[] = [];
+    const onHand: ShoppingListIngredient[] = [];
+    for (const row of section.ingredients) {
+      const primaryOnHand = row.ingredient.food?.householdsWithIngredientFood?.includes(household);
+      if (!primaryOnHand) {
+        row.onHandSubstituteName = findOnHandSubstituteFood(row.ingredient, household, foods)?.name;
+      }
+      if (primaryOnHand || row.onHandSubstituteName) {
+        row.checked = false;
+        onHand.push(row);
+      }
+      else {
+        needed.push(row);
+      }
+    }
+    section.ingredients = [...needed, ...onHand];
+  }
+}
+
+function activeIngredient(item: ShoppingListIngredient): RecipeIngredient {
+  return item.selected
+    ? buildSubstitutedIngredient(item.ingredient, item.selected, foodsById.value)
+    : item.ingredient;
+}
+
+function isSubstitutionOnHand(substitution: IngredientFoodSubstitution): boolean {
+  const id = substitution.substituteFood?.id || substitution.substituteFoodId;
+  return !!id && !!foodsById.value.get(id)?.householdsWithIngredientFood?.includes(currentHouseholdSlug.value);
+}
+
+function selectSubstitution(item: ShoppingListIngredient, option?: IngredientFoodSubstitution) {
+  if (item.selected === option) {
+    return;
+  }
+  if (!item.selected) {
+    item.primaryChecked = item.checked;
+  }
+  item.selected = option;
+  item.checked = option ? !isSubstitutionOnHand(option) : !!item.primaryChecked;
+}
+
+async function consolidateRecipesIntoSections(recipes: RecipeWithScale[]) {
+  const loaded = new Map<string, { recipe: RecipeWithScale | RecipeOut; scale: number }>();
   for (const recipe of recipes) {
     if (!recipe.slug) {
       continue;
     }
 
-    if (recipeSectionMap.has(recipe.slug)) {
-      const existingSection = recipeSectionMap.get(recipe.slug);
-      if (existingSection) {
-        existingSection.recipeScale += recipe.scale;
-      }
+    const existing = loaded.get(recipe.slug);
+    if (existing) {
+      existing.scale += recipe.scale;
       continue;
     }
 
-    let recipeData: RecipeOut | RecipeWithScale = recipe;
-    if (!(recipe.id && recipe.name && recipe.recipeIngredient)) {
-      const { data } = await api.recipes.getOne(recipe.slug);
-      if (!data) {
-        continue;
-      }
-      recipeData = data;
+    const fullRecipe = recipe.id && recipe.name && recipe.recipeIngredient
+      ? recipe
+      : (await api.recipes.getOne(recipe.slug)).data;
+    if (fullRecipe) {
+      loaded.set(recipe.slug, { recipe: fullRecipe, scale: recipe.scale });
     }
-
-    const recipeIngredient = recipeData.recipeIngredient ?? [];
-    if (!recipeIngredient.length) {
-      continue;
-    }
-
-    const ownIngs: ShoppingListIngredient[] = [];
-    const subRefIngs: RecipeIngredient[] = [];
-    recipeIngredient.forEach((ing) => {
-      if (ing.referencedRecipe) {
-        subRefIngs.push(ing);
-      }
-      else {
-        const householdsWithFood = ing.food?.householdsWithIngredientFood || [];
-        ownIngs.push({
-          checked: !householdsWithFood.includes(currentHouseholdSlug.value),
-          ingredient: ing,
-        });
-      }
-    });
-
-    recipeSectionMap.set(recipe.slug, {
-      recipeId: recipeData.id,
-      recipeName: recipeData.name,
-      recipeScale: recipe.scale,
-      ingredientSections: buildIngredientSections(ownIngs),
-    });
-
-    subRefIngs.forEach(ing => addSubRecipeToMap(ing, ing.quantity || 1, recipe.scale, recipeData));
   }
 
-  recipeIngredientSections.value = Array.from(recipeSectionMap.values());
+  recipeIngredientSections.value = shoppingListRecipeSections([...loaded.values()], buildShoppingListIngredient)
+    .map(({ ingredients, ...section }) => ({ ...section, ingredientSections: buildIngredientSections(ingredients) }));
 }
 
 async function createAndOpenList() {
@@ -509,6 +584,7 @@ function initState() {
   state.shoppingListShowAllToggled = false;
   recipeIngredientSections.value = [];
   selectedShoppingList.value = null;
+  foodsById.value = new Map();
   resetNewListForm();
 }
 
@@ -521,6 +597,7 @@ async function openShoppingListIngredientDialog(list: ShoppingListSummary) {
 
   selectedShoppingList.value = list;
   await consolidateRecipesIntoSections(props.recipes);
+  await prepareSubstitutions();
   state.shoppingListDialog = false;
   selectPreferredMeasurements(preferences.value.measurement);
   state.shoppingListIngredientDialog = true;
@@ -566,7 +643,7 @@ async function addRecipesToList() {
     section.ingredientSections.forEach((ingSection) => {
       ingSection.ingredients.forEach((ing) => {
         if (ing.checked) {
-          ingredients.push(ing.ingredient);
+          ingredients.push(activeIngredient(ing));
         }
       });
     });
@@ -615,5 +692,18 @@ async function addRecipesToList() {
   grid-auto-flow: column;
   grid-template-columns: 1fr 1fr;
   grid-gap: 0.5rem;
+}
+
+.ingredient-content {
+  min-width: 0;
+}
+
+.substitution-chip {
+  max-width: 100%;
+}
+
+.substitution-chip :deep(.v-chip__content) {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

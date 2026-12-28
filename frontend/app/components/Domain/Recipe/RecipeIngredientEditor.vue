@@ -25,6 +25,7 @@
           :buttons="btns"
           @toggle-section="toggleTitle"
           @toggle-subrecipe="toggleIsRecipe"
+          @toggle-optional="toggleOptional"
           @toggle-substitutions="toggleSubstitutions"
           @insert-above="$emit('insert-above')"
           @insert-below="$emit('insert-below')"
@@ -43,12 +44,39 @@
               hide-details="auto"
               inset
               density="compact"
-              :style="$vuetify.display.mdAndDown ? '' : 'flex: 3 0 50px;'"
+              :style="$vuetify.display.mdAndDown ? '' : showRange ? 'flex: 1 0 80px;' : 'flex: 3 0 100px;'"
+              :control-variant="showRange ? 'hidden' : 'default'"
+              :label="showRange ? $t('recipe.minimum-quantity') : undefined"
               :placeholder="$t('recipe.quantity')"
               :autofocus="autofocusQuantity"
               @keypress="quantityFilter"
               @update:focused="onQuantityFocused"
             />
+            <v-number-input
+              v-if="showRange"
+              v-model="model.quantityMax"
+              variant="filled"
+              :precision="null"
+              :min="0"
+              control-variant="hidden"
+              density="compact"
+              hide-details="auto"
+              :style="$vuetify.display.mdAndDown ? '' : 'flex: 1 0 80px;'"
+              :label="$t('recipe.maximum-quantity')"
+              :validation-value="`${model.quantity}-${model.quantityMax}`"
+              :rules="[validateRange]"
+              @keypress="quantityFilter"
+            />
+            <v-btn
+              variant="text"
+              color="primary"
+              size="small"
+              class="align-self-center"
+              :aria-pressed="showRange"
+              @click="toggleRange"
+            >
+              {{ $t(showRange ? 'recipe.remove-range' : 'recipe.add-range') }}
+            </v-btn>
             <v-autocomplete
               ref="unitAutocomplete"
               v-model="model.unit"
@@ -56,7 +84,7 @@
               auto-select-first
               hide-details
               density="compact"
-              :style="$vuetify.display.mdAndDown ? '' : 'flex: 4 0 50px;'"
+              :style="$vuetify.display.mdAndDown ? '' : 'flex: 4 0 110px;'"
               variant="filled"
               return-object
               :items="filteredUnits"
@@ -99,25 +127,12 @@
               </template>
             </v-autocomplete>
 
-            <!-- Foods Input -->
-            <v-autocomplete
+            <RecipeIngredientFoodPicker
               v-if="!state.isRecipe"
-              ref="foodAutocomplete"
               v-model="model.food"
-              v-model:search="foodSearch"
-              auto-select-first
-              hide-details
-              density="compact"
               :style="$vuetify.display.mdAndDown ? '' : 'flex: 7 0 50px;'"
-              variant="filled"
-              return-object
-              :items="filteredFoods"
-              :custom-filter="() => true"
-              item-title="name"
               :placeholder="$t('recipe.choose-food')"
-              clearable
-              :menu-props="{ attach: props.menuAttachTarget, maxHeight: '250px' }"
-              @keyup.enter="handleFoodEnter"
+              :menu-attach-target="props.menuAttachTarget"
             >
               <template v-if="foodError" #prepend-inner>
                 <v-tooltip location="bottom">
@@ -135,21 +150,7 @@
                   </span>
                 </v-tooltip>
               </template>
-              <template #no-data>
-                <div class="caption text-center pb-2">
-                  {{ $t("recipe.press-enter-to-create") }}
-                </div>
-              </template>
-              <template #append-item>
-                <div v-if="showCreateFood" class="px-2">
-                  <BaseButton
-                    block
-                    size="small"
-                    @click="createAssignFood()"
-                  />
-                </div>
-              </template>
-            </v-autocomplete>
+            </RecipeIngredientFoodPicker>
             <!-- Recipe Input -->
             <v-autocomplete
               v-if="state.isRecipe"
@@ -185,6 +186,17 @@
       </template>
     </RecipeIngredientEditorLayout>
     <div class="px-2" :class="{ 'ml-10': !$vuetify.display.mdAndDown }">
+      <div v-if="model.optional" class="pb-1">
+        <v-chip
+          size="small"
+          variant="tonal"
+          closable
+          :close-label="$t('recipe.mark-as-required')"
+          @click:close="clearOptional"
+        >
+          {{ $t("recipe.optional") }}
+        </v-chip>
+      </div>
       <!-- shown whenever the ingredient carries substitutions, so the toggle can't hide saved data -->
       <div v-if="substitutionsVisible" class="py-2">
         <div class="d-flex align-center text-caption mb-1">
@@ -195,7 +207,8 @@
         </div>
         <RecipeIngredientSubstitutionEditor
           :substitutions="model.substitutions || []"
-          :foods="allFoods"
+          :foods="foodStore.store.value"
+          allow-create
           :menu-attach-target="props.menuAttachTarget"
           @add="addSubstitution"
           @delete="deleteSubstitution"
@@ -211,15 +224,16 @@
 </template>
 
 <script setup lang="ts">
-import { useNuxtApp } from "#app";
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { usePublicExploreApi, useUserApi } from "~/composables/api";
 import RecipeIngredientMeasurements from "~/components/Domain/Recipe/RecipeIngredientMeasurements.vue";
 import { useRecipeSearch } from "~/composables/recipes/use-recipe-search";
-import { useFoodData, useFoodStore, useUnitData, useUnitStore } from "~/composables/store";
+import { useFoodStore, useUnitData, useUnitStore } from "~/composables/store";
 import { useSearch } from "~/composables/use-search";
+import RecipeIngredientFoodPicker from "./RecipeIngredientFoodPicker.vue";
 import RecipeIngredientSubstitutionEditor from "~/components/Domain/Recipe/RecipeIngredientSubstitutionEditor.vue";
+import type { ButtonOption } from "~/components/global/BaseMenu.vue";
 import type { RecipeIngredient } from "~/lib/api/types/recipe";
 
 // defineModel replaces modelValue prop
@@ -280,15 +294,26 @@ const { $globals } = useNuxtApp();
 
 const state = reactive({
   showTitle: false,
-  showSubstitutions: false,
   isRecipe: props.isRecipe,
 });
 
-// an ingredient that arrives with a title or substitutions shows them without being toggled on,
-// so what the menu entries act on is this, not the flag on its own -- otherwise the first press
-// is a no-op and the second one is the destructive half of a toggle nobody saw move
+const showRange = ref(model.value.quantityMax != null);
+function validateRange() {
+  const minimum = Number((model.value.quantity ?? 0).toFixed(3));
+  const maximum = Number((model.value.quantityMax ?? 0).toFixed(3));
+  return (minimum > 0 && maximum > minimum && Number.isFinite(maximum))
+    || i18n.t("recipe.invalid-quantity-range");
+}
+
+function toggleRange() {
+  showRange.value = !showRange.value;
+  if (!showRange.value) {
+    model.value.quantityMax = null;
+  }
+}
+
 const titleVisible = computed(() => !!model.value.title || state.showTitle);
-const substitutionsVisible = computed(() => !!model.value.substitutions?.length || state.showSubstitutions);
+const substitutionsVisible = computed(() => !!model.value.substitutions?.length);
 
 const hasMeasurements = computed(() => !!(model.value.additionalAmounts?.length || model.value.equivalents?.length));
 function validatePrimary(value: number | null) {
@@ -307,6 +332,12 @@ const contextMenuOptions = computed(() => {
     {
       text: i18n.t("recipe.toggle-recipe"),
       event: "toggle-subrecipe",
+    },
+    {
+      text: model.value.optional
+        ? i18n.t("recipe.mark-as-required")
+        : i18n.t("recipe.mark-as-optional"),
+      event: "toggle-optional",
     },
     {
       text: substitutionsVisible.value
@@ -328,7 +359,7 @@ const contextMenuOptions = computed(() => {
 });
 
 const btns = computed(() => {
-  const out = [
+  const out: ButtonOption[] = [
     {
       icon: $globals.icons.dotsVertical,
       text: i18n.t("general.menu"),
@@ -343,7 +374,6 @@ const btns = computed(() => {
     icon: $globals.icons.delete,
     text: i18n.t("general.delete"),
     event: "delete",
-    children: undefined,
     disabled: props.deleteDisabled,
   });
   return out;
@@ -351,25 +381,6 @@ const btns = computed(() => {
 
 // Foods
 const foodStore = useFoodStore();
-const foodData = useFoodData();
-const foodAutocomplete = ref<HTMLInputElement>();
-const { search: foodSearch, filtered: filteredFoods } = useSearch(foodStore.store);
-
-// the substitution pickers offer every food; unlike the main field they can't create one,
-// since a substitute the user has to invent is what the note is for
-const allFoods = computed(() => foodStore.store.value);
-
-const showCreateFood = computed(() =>
-  !!foodSearch.value
-  && !filteredFoods.value.some((f: any) => (f.name ?? "").toLowerCase() === foodSearch.value.toLowerCase()),
-);
-
-async function createAssignFood() {
-  foodData.data.name = foodSearch.value;
-  model.value.food = await foodStore.actions.createOne(foodData.data) || undefined;
-  foodData.reset();
-  foodAutocomplete.value?.blur();
-}
 
 // Recipes
 const route = useRoute();
@@ -418,21 +429,25 @@ function toggleTitle() {
   }
 }
 
+function toggleOptional() {
+  model.value.optional = !model.value.optional;
+}
+
+function clearOptional() {
+  model.value.optional = false;
+}
+
 function addSubstitution() {
   model.value.substitutions = [...(model.value.substitutions || []), { substituteFoodId: null, note: "" }];
-  state.showSubstitutions = true;
 }
 
 function deleteSubstitution(index: number) {
   model.value.substitutions?.splice(index, 1);
-  // removing the last row leaves the section open; the user is still working in it
-  state.showSubstitutions = true;
 }
 
 function toggleSubstitutions() {
   if (substitutionsVisible.value) {
     model.value.substitutions = [];
-    state.showSubstitutions = false;
   }
   else {
     addSubstitution();
@@ -457,16 +472,6 @@ function handleUnitEnter() {
     || !model.value.unit.name.includes(unitSearch.value)
   ) {
     createAssignUnit();
-  }
-}
-
-function handleFoodEnter() {
-  if (
-    model.value.food === undefined
-    || model.value.food === null
-    || !model.value.food.name.includes(foodSearch.value)
-  ) {
-    createAssignFood();
   }
 }
 

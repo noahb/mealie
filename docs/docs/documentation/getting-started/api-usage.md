@@ -9,6 +9,15 @@ Mealie supports long-live api tokens in the user frontend. These can be created 
 ### Exploring Your Local API
 On your local installation you can access interactive API documentation that provides `curl` examples and expected results. This allows you to easily test and interact with your API to identify places to include your own functionality. You can visit the documentation at `http://<your-mealie-site>/docs` or see the example at the [Demo Site](https://demo.mealie.io/docs).
 
+### Optional Recipe Ingredients
+
+Set `optional` to `true` on a recipe ingredient or sub-recipe to make it optional. The default is `false`.
+The recipe finder still matches optional foods but excludes them from the missing food count.
+Pass `ignoreOptionalIngredients=false` to `GET /api/recipes/suggestions` to count them.
+
+When you add a recipe to a shopping list, Mealie skips optional ingredients and optional sub-recipes by default.
+To include them, send the full selection in `recipeIngredients` to `POST /api/households/shopping/lists/{item_id}/recipe`.
+
 ### Meal Plan Ordering
 
 Meal plan entries have a `position` that determines their order within a day, starting at zero. By default, `GET /api/households/mealplans` returns entries ordered by date and then position. Without ordering parameters, both are sorted ascending.
@@ -40,6 +49,14 @@ Include every entry currently in each bucket you submit, including an empty ID l
 Successful requests return `204 No Content`. An empty request, repeated buckets, or repeated IDs returns `422`. If the IDs do not match the entries currently in the submitted buckets, the API returns `409`. Fetch the affected buckets again before retrying.
 
 New meal entries are placed after the last entry of the same meal type. If there are none, Mealie uses the meal type order: breakfast, lunch, dinner, side, snack, drink, dessert. This also applies when changing an entry's date through the regular update endpoint. Existing entries keep their relative order.
+
+### Shopping List Substitutions
+
+To add a substitute, send the selected ingredients in `recipeIngredients` to `POST /api/households/shopping/lists/{item_id}/recipe`.
+Use the substitute food's `id` and `name` in `food`. Mealie looks up its label in your group and skips unknown food IDs.
+For a text alternative, send the text in `note` with `quantity` set to zero and no food or unit.
+
+To repeat the same choices, send the same ingredients again. A request with only `recipeId` uses the original recipe.
 
 ### Extras
 #### Recipe Extras

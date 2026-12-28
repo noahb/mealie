@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { ref } from "vue";
 import type { ShoppingListOut } from "~/lib/api/types/household";
 import { useShoppingListRecipes } from "../use-shopping-list-recipes";
+import { makeIngredientFood, makeIngredientUnit, makeShoppingListItem } from "~/tests/factories";
 import { MOCK_SHOPPING_LIST } from "./mocks";
 
 const addRecipes = vi.fn().mockResolvedValue({ data: true });
@@ -33,6 +34,30 @@ describe("use-shopping-list-recipes", () => {
     shoppingList.value = list;
     loadingCounter.value = 0;
     recipeReferenceLoading.value = false;
+  });
+
+  test("increments the selected food and note-only substitutions by their own recipe amounts", async () => {
+    const food = makeIngredientFood({ name: "broth" });
+    const unit = makeIngredientUnit({ name: "cup" });
+    const source = { id: "ref", shoppingListItemId: "item", recipeId: "soup", recipeQuantity: 2, recipeScale: 3, recipeNote: "warm" };
+    const other = { ...source, recipeId: "other", recipeQuantity: 4, recipeNote: "cold" };
+    shoppingList.value = {
+      ...list,
+      listItems: [
+        makeShoppingListItem({ food, unit, quantity: 10, note: "warm | cold", recipeReferences: [other, source] }),
+        makeShoppingListItem({ food: null, unit: null, recipeReferences: [{ ...source, recipeQuantity: 0, recipeNote: "water" }] }),
+        makeShoppingListItem({ checked: true, recipeReferences: [source] }),
+        makeShoppingListItem({ recipeReferences: [other] }),
+      ],
+    };
+    await addRecipeReferenceToList("soup");
+    expect(addRecipes).toHaveBeenLastCalledWith(list.id, [{
+      recipeId: "soup",
+      recipeIngredients: [
+        { food, unit, quantity: 2, note: "warm" },
+        { food: null, unit: null, quantity: 0, note: "water" },
+      ],
+    }]);
   });
 
   describe.for([

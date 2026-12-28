@@ -73,6 +73,7 @@ export interface UserRecipeFinderPreferences {
   includeFoodsOnHand: boolean;
   includeToolsOnHand: boolean;
   includeSubstitutions: boolean;
+  ignoreOptionalIngredients: boolean;
 }
 
 export interface UserRecipeCreatePreferences {
@@ -237,6 +238,7 @@ export function useRecipeFinderPreferences(): Ref<UserRecipeFinderPreferences> {
       includeFoodsOnHand: true,
       includeToolsOnHand: true,
       includeSubstitutions: true,
+      ignoreOptionalIngredients: true,
     },
     { mergeDefaults: true },
   );

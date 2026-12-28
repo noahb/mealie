@@ -13,12 +13,14 @@ export interface OpenAICompiledSource {
 }
 export interface OpenAIIngredient {
   quantity?: number | null;
+  quantity_max?: number | null;
   unit?: string | null;
   food?: string | null;
   note?: string | null;
   additional_amounts?: OpenAIIngredientAmount[];
   equivalents?: OpenAIIngredientEquivalent[];
   substitutes?: string[];
+  optional?: boolean;
 }
 export interface OpenAIIngredientAmount {
   quantity: number;

@@ -368,3 +368,20 @@ def test_food_listing_query_count_does_not_grow_with_foods(unique_user: TestUser
     few = statements_to_list_all()
     add_foods(12)
     assert statements_to_list_all() == few
+
+
+def test_get_by_ids_deduplicates_and_enforces_group_scope(unique_user: TestUser, g2_user: TestUser):
+    food_a = unique_user.repos.ingredient_foods.create(
+        IngredientFoodSave(name=random_string(10), group_id=unique_user.group_id)
+    )
+    food_b = unique_user.repos.ingredient_foods.create(
+        IngredientFoodSave(name=random_string(10), group_id=unique_user.group_id)
+    )
+    foreign_food = g2_user.repos.ingredient_foods.create(
+        IngredientFoodSave(name=random_string(10), group_id=g2_user.group_id)
+    )
+
+    assert unique_user.repos.ingredient_foods.get_by_ids([]) == []
+
+    found = unique_user.repos.ingredient_foods.get_by_ids([food_a.id, food_a.id, food_b.id, foreign_food.id])
+    assert {food.id for food in found} == {food_a.id, food_b.id}

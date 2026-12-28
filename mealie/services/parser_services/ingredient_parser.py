@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from fractions import Fraction
 from itertools import zip_longest
@@ -33,8 +34,8 @@ from mealie.services.parser_services.measurements import (
 )
 
 from . import brute
-from ._base import ABCIngredientParser
-from .parser_utils import extract_quantity_from_string
+from ._base import ABCIngredientParser, needs_review, valid_range
+from .parser_utils import extract_quantity_from_string, leading_quantity_range
 
 logger = get_logger(__name__)
 
@@ -46,6 +47,8 @@ class BruteForceParser(ABCIngredientParser):
 
     async def parse_one(self, ingredient_string: str) -> ParsedIngredient:
         bfi = brute.parse(ingredient_string, self)
+        if bfi.amount_max is not None and not valid_range(bfi.amount, bfi.amount_max):
+            return needs_review(ingredient_string)
 
         parsed_ingredient = ParsedIngredient(
             input=ingredient_string,
@@ -54,6 +57,7 @@ class BruteForceParser(ABCIngredientParser):
                 unit=IngredientUnitCreate(name=bfi.unit),
                 food=IngredientFoodCreate(name=bfi.food),
                 quantity=bfi.amount,
+                quantity_max=bfi.amount_max if bfi.amount_max != bfi.amount else None,
                 note=bfi.note,
             ),
         )
@@ -88,6 +92,7 @@ class BruteForceParser(ABCIngredientParser):
 @dataclass
 class _IngredientPart:
     qty: float = 0
+    qty_max: float | None = None
     unit: str = ""
     food: str = ""
     extra_amounts: list[IngredientAmount] = field(default_factory=list)
@@ -142,12 +147,49 @@ class NLPParser(ABCIngredientParser):
         unit = str(ingredient_amount.unit) if ingredient_amount.unit else ""
         return unit, confidence
 
+    _OPTIONAL_ONLY_RE = re.compile(r"^\s*(?:\(\s*optional\s*\)|optional:?)\s*$", re.IGNORECASE)
+    _OPTIONAL_PAREN_RE = re.compile(r"\s*\(\s*optional\s*\)\s*", re.IGNORECASE)
+    _OPTIONAL_LEADING_RE = re.compile(r"^\s*optional\s*[:,;]\s*", re.IGNORECASE)
+    _OPTIONAL_TRAILING_RE = re.compile(r"\s*[,;]\s*optional\s*$", re.IGNORECASE)
+    _OPTIONAL_MIDDLE_RE = re.compile(r"\s*([,;])\s*optional\s*(?=[,;])", re.IGNORECASE)
+
+    @classmethod
+    def _strip_optional_comment(cls, comment: str) -> tuple[bool, str]:
+        if cls._OPTIONAL_ONLY_RE.match(comment):
+            return True, ""
+
+        cleaned = comment
+        matched = False
+
+        if cls._OPTIONAL_PAREN_RE.search(cleaned):
+            cleaned = cls._OPTIONAL_PAREN_RE.sub(" ", cleaned)
+            matched = True
+        if cls._OPTIONAL_LEADING_RE.search(cleaned):
+            cleaned = cls._OPTIONAL_LEADING_RE.sub("", cleaned)
+            matched = True
+        if cls._OPTIONAL_TRAILING_RE.search(cleaned):
+            cleaned = cls._OPTIONAL_TRAILING_RE.sub("", cleaned)
+            matched = True
+        if cls._OPTIONAL_MIDDLE_RE.search(cleaned):
+            cleaned = cls._OPTIONAL_MIDDLE_RE.sub("", cleaned)
+            matched = True
+
+        if not matched:
+            return False, comment
+
+        cleaned = re.sub(r"\s*([,;])\s*(?:[,;]\s*)+", r"\1 ", cleaned)
+        cleaned = re.sub(r"\s+([,;])", r"\1", cleaned)
+        cleaned = re.sub(r"\s{2,}", " ", cleaned)
+        cleaned = cleaned.strip(" ,;:")
+        return True, cleaned
+
     @classmethod
     def _extract_note(
         cls, ingredient: IngredientParserParsedIngredient, extra_amounts: list[IngredientAmount] | None = None
-    ) -> tuple[str, float]:
+    ) -> tuple[str, float, bool]:
         confidences: list[float] = []
         note_parts: list[str] = []
+        optional = False
 
         if ingredient.size:
             note_parts.append(ingredient.size.text)
@@ -156,8 +198,10 @@ class NLPParser(ABCIngredientParser):
             note_parts.append(ingredient.preparation.text)
             confidences.append(ingredient.preparation.confidence)
         if ingredient.comment:
-            note_parts.append(ingredient.comment.text)
-            confidences.append(ingredient.comment.confidence)
+            optional, comment_text = cls._strip_optional_comment(ingredient.comment.text)
+            if comment_text:
+                note_parts.append(comment_text)
+                confidences.append(ingredient.comment.confidence)
         if ingredient.purpose:
             note_parts.append(ingredient.purpose.text)
             confidences.append(ingredient.purpose.confidence)
@@ -178,7 +222,7 @@ class NLPParser(ABCIngredientParser):
             amt_part = "(" + ", ".join([amount.text for amount in extra_amounts]) + ")"
             note = " ".join(filter(None, [amt_part, note]))
 
-        return note, confidence
+        return note, confidence, optional
 
     def _convert_extra_ingredients(
         self, extra_ingredients: list[RecipeIngredient]
@@ -212,6 +256,11 @@ class NLPParser(ABCIngredientParser):
     ) -> ParsedIngredient:
         from ingredient_parser.dataclasses import CompositeIngredientAmount
 
+        # The NLP library sorts the endpoints, even for ambiguous input such as 1-1/2.
+        bounds = leading_quantity_range(ingredient.sentence)
+        if bounds and not valid_range(bounds[0], bounds[1]):
+            return needs_review(ingredient.sentence)
+
         ing_parts: list[_IngredientPart] = []
 
         parsed_amounts = nlp_measurements(ingredient, tokens, self.data_matcher)
@@ -240,6 +289,14 @@ class NLPParser(ABCIngredientParser):
                     amount = amount.amounts[0]
 
                 part.qty, part.qty_conf = self._extract_quantity(amount)
+                if amount.RANGE:
+                    if isinstance(amount.quantity_max, str):
+                        return needs_review(ingredient.sentence)
+                    maximum = float(amount.quantity_max)
+                    if not valid_range(part.qty, maximum):
+                        return needs_review(ingredient.sentence)
+                    if maximum != part.qty:
+                        part.qty_max = maximum
                 part.unit, part.unit_conf = self._extract_unit(amount)
 
             if ing_name:
@@ -248,7 +305,7 @@ class NLPParser(ABCIngredientParser):
 
             ing_parts.append(part)
 
-        note, note_conf = self._extract_note(ingredient, ing_parts[0].extra_amounts if ing_parts else None)
+        note, note_conf, optional = self._extract_note(ingredient, ing_parts[0].extra_amounts if ing_parts else None)
 
         # Safeguard in case the parser outputs nothing
         if not ing_parts:
@@ -257,6 +314,8 @@ class NLPParser(ABCIngredientParser):
         # average confidence for components which were parsed
         # uses ing_parts[0] since this is the primary ingredient
         primary = ing_parts[0]
+        if bounds and bounds[0] != bounds[1] and primary.qty_max is None:
+            return needs_review(ingredient.sentence)
         confidences: list[float] = []
 
         if primary.qty:
@@ -284,11 +343,13 @@ class NLPParser(ABCIngredientParser):
             recipe_ingredients.append(
                 RecipeIngredient(
                     quantity=part.qty,
+                    quantity_max=part.qty_max,
                     unit=IngredientUnitCreate(name=part.unit) if part.unit else None,
                     additional_amounts=parsed_amounts.additional if not i and parsed_amounts else [],
                     equivalents=parsed_amounts.equivalents if not i and parsed_amounts else [],
                     food=IngredientFoodCreate(name=part.food) if part.food else None,
                     note=ing_note,
+                    optional=optional if not i else False,
                 )
             )
 
