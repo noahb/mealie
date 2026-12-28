@@ -13,8 +13,8 @@ from mealie.schema.recipe.recipe_ingredient import (
 )
 from mealie.services.openai import OpenAIDataInjection, OpenAIService
 
-from .._base import ABCIngredientParser
-from ..parser_utils import extract_quantity_from_string
+from .._base import ABCIngredientParser, needs_review, valid_range
+from ..parser_utils import extract_quantity_from_string, leading_quantity_range
 
 
 class OpenAIParser(ABCIngredientParser):
@@ -119,10 +119,17 @@ class OpenAIParser(ABCIngredientParser):
         return substitutions
 
     def _convert_ingredient(self, original_text: str, openai_ing: OpenAIIngredient) -> ParsedIngredient:
+        maximum = openai_ing.quantity_max
+        bounds = leading_quantity_range(original_text)
+        if bounds and (not valid_range(bounds[0], bounds[1]) or (maximum is None and bounds[0] != bounds[1])):
+            return needs_review(original_text)
+        if maximum is not None and not valid_range(openai_ing.quantity, maximum):
+            return needs_review(original_text)
         food = IngredientFoodCreate(name=openai_ing.food) if openai_ing.food else None
         ingredient = RecipeIngredient(
             original_text=original_text,
             quantity=openai_ing.quantity,
+            quantity_max=maximum if maximum != openai_ing.quantity else None,
             unit=IngredientUnitCreate(name=openai_ing.unit) if openai_ing.unit else None,
             food=food,
             note=openai_ing.note,

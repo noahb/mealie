@@ -521,6 +521,7 @@ class RecipeIngredientModel(SqlAlchemyBase, BaseMixins):
     food_id: FilterableColumn[GUID | None] = mapped_column(GUID, ForeignKey("ingredient_foods.id"), index=True)
     food: Mapped[IngredientFoodModel | None] = orm.relationship(IngredientFoodModel, uselist=False)
     quantity: FilterableColumn[float | None] = mapped_column(Float)
+    quantity_max: FilterableColumn[float | None] = mapped_column(Float)
 
     original_text: FilterableColumn[str | None] = mapped_column(String)
     optional: FilterableColumn[bool] = mapped_column(Boolean, default=False, server_default=sa.false(), nullable=False)

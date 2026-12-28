@@ -10,6 +10,6 @@ When parsing:
 - Set optional to true only when the text explicitly states the ingredient is optional (e.g., "(optional)", ", optional", "if desired"). Do not mark "to taste" ingredients as optional
 - Correct common typos (e.g., "potatos" → "potatoes")
 - Recognize units: tablespoon, teaspoon, gram, tsp, tbsp, oz, sprig, can, bundle, bunch, unit, cube, package, pinch
-- For ranges (e.g., "3-5", "1 to 2"), use the lower number
+- For explicit ranges (e.g., "3-5", "1 to 2"), put the lower number in quantity and the upper number in quantity_max. Do not repeat the range in the note. Otherwise set quantity_max to null.
 - All text must appear somewhere, or otherwise be accounted for; if converting "2 dozen" → "24", don't put "dozen" elsewhere. If you're unsure, put extra text in the notes. Text captured in substitutes or optional is already accounted for and must not be repeated in the note
 - When a single input ingredient contains multiple quantities or phrases such as "plus", "and", or commas, do not split it into multiple ingredients. Return exactly one parsed ingredient for that input and keep the secondary quantity or preparation detail in the note field. For example, "1 tablespoon fresh lemon juice, plus 2 teaspoons zest" must be returned as one ingredient, not two.

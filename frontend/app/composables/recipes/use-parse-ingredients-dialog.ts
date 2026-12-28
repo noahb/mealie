@@ -241,6 +241,11 @@ export function useParseIngredientsDialog(
       data.forEach((parsed, index) => {
         const original = filteredIngredients[index];
         parsed.ingredient.title = original?.title || "";
+        if (original?.quantityMax != null) {
+          parsed.ingredient.quantity = original.quantity;
+          parsed.ingredient.quantityMax = original.quantityMax;
+          parsed.ingredient.originalText = original.originalText;
+        }
         if (original?.optional) {
           parsed.ingredient.optional = true;
         }

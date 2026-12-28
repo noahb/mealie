@@ -2,7 +2,7 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { nextTick, reactive, ref } from "vue";
 import { createVuetify } from "vuetify";
-import { VAutocomplete, VBtn, VIcon, VTextField } from "vuetify/components";
+import { VAutocomplete, VBtn, VIcon, VNumberInput, VTextField } from "vuetify/components";
 import RecipeIngredientEditor from "./RecipeIngredientEditor.vue";
 import RecipeIngredientEditorLayout from "./RecipeIngredientEditorLayout.vue";
 import BaseButton from "~/components/global/BaseButton.vue";
@@ -28,10 +28,9 @@ function mountEditor(ingredient: RecipeIngredient) {
     props: { modelValue: ingredient, enableContextMenu: true },
     global: {
       mocks: { $globals: { icons: {} } },
-      plugins: [createVuetify({ components: { VAutocomplete, VBtn, VIcon, VTextField } })],
+      plugins: [createVuetify({ components: { VAutocomplete, VBtn, VIcon, VNumberInput, VTextField } })],
       components: { BaseButton, RecipeIngredientEditorLayout },
       stubs: {
-        VNumberInput: true,
         VTooltip: true,
         BaseButtonGroup: {
           props: ["buttons"],
@@ -79,6 +78,34 @@ describe("recipe ingredient substitutions", () => {
   });
 
   enableAutoUnmount(afterEach);
+
+  test("validates an empty maximum and rechecks the range when the minimum changes", async () => {
+    const ingredient = reactive<RecipeIngredient>({ quantity: 2 });
+    const wrapper = mountEditor(ingredient);
+    await wrapper.get("button[aria-pressed]").trigger("click");
+    const maximum = wrapper.findAllComponents(VNumberInput)[1]!;
+    await maximum.vm.validate();
+    expect(wrapper.text()).toContain("Enter a minimum above zero");
+    ingredient.quantityMax = 3;
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("Enter a minimum above zero");
+    ingredient.quantity = 3;
+    await flushPromises();
+    expect(wrapper.text()).toContain("Enter a minimum above zero");
+  });
+
+  test("opens a stored range and keeps its minimum when the range is removed", async () => {
+    const ingredient = reactive<RecipeIngredient>({ quantity: 2, quantityMax: 3 });
+    const wrapper = mountEditor(ingredient);
+    const toggle = wrapper.get("button[aria-pressed]");
+    expect(toggle.text()).toBe("Remove Range");
+    await toggle.trigger("click");
+    expect(ingredient.quantityMax).toBeNull();
+    expect(ingredient.quantity).toBe(2);
+    expect(toggle.text()).toBe("Add Range");
+    await toggle.trigger("click");
+    expect(toggle.text()).toBe("Remove Range");
+  });
 
   test("deletes the last row, resets the menu and lets the user add a new row", async () => {
     const ingredient = reactive<RecipeIngredient>({ substitutions: [{ note: "water" }] });

@@ -64,6 +64,23 @@ def convert_vulgar_fractions_to_regular_fractions(text: str) -> str:
     return text
 
 
+_AMOUNT = r"(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?)"
+_LEADING_RANGE = re.compile(rf"^({_AMOUNT})(?:\s*[-–—]\s*|\s+to\s+)({_AMOUNT})(?![\d/.-])", re.IGNORECASE)
+
+
+def leading_quantity_range(text: str) -> tuple[float, float, str] | None:
+    """Return both bounds and leave the unit and food for the ingredient parser."""
+    if not any(separator in text.lower() for separator in ("-", "–", "—", " to ")):
+        return None
+    text = convert_vulgar_fractions_to_regular_fractions(text.strip())
+    match = _LEADING_RANGE.match(text)
+    if not match:
+        return None
+
+    lower, upper = (extract_quantity_from_string(part.replace(",", "."))[0] for part in match.groups())
+    return lower, upper, text[match.end() :].strip()
+
+
 def extract_quantity_from_string(source_str: str) -> tuple[float, str]:
     """
     Extracts a quantity from a string. The quantity can be a fraction, decimal, or integer.

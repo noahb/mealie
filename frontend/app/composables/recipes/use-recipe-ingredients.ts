@@ -81,7 +81,7 @@ export function useFoodPlurality() {
 
   function shouldPluralizeFood(ingredient: RecipeIngredient, scale = 1): boolean {
     const pluralFoodHandling = locales.find(lc => lc.value === locale.value)?.pluralFoodHandling || "without-unit";
-    return shouldUsePluralFood((ingredient.quantity || 0) * scale, !!ingredient.unit, pluralFoodHandling);
+    return shouldUsePluralFood((ingredient.quantityMax ?? ingredient.quantity ?? 0) * scale, !!ingredient.unit, pluralFoodHandling);
   }
 
   return { shouldPluralizeFood };
@@ -91,15 +91,13 @@ export function useIngredientTextParser() {
   const { shouldPluralizeFood } = useFoodPlurality();
 
   function useParsedIngredientText(ingredient: RecipeIngredient, scale = 1, includeFormating = true, groupSlug?: string): ParsedIngredientText {
-    const { quantity, food, unit, note, referencedRecipe } = ingredient;
-    const usePluralUnit = quantity !== undefined && ((quantity || 0) * scale > 1 || (quantity || 0) * scale === 0);
+    const { quantity, quantityMax, food, unit, note, referencedRecipe } = ingredient;
+    const upper = (quantityMax ?? quantity ?? 0) * scale;
+    const usePluralUnit = quantity !== undefined && (upper > 1 || upper === 0);
     const usePluralFood = shouldPluralizeFood(ingredient, scale);
 
-    let returnQty = "";
-
-    // casting to number is required as sometimes quantity is a string
-    if (quantity && Number(quantity) !== 0) {
-      const scaledQuantity = Number((quantity * scale));
+    function formatQuantity(scaledQuantity: number): string {
+      let returnQty = "";
 
       if (unit && !unit.fraction) {
         const minVal = 10 ** -DECIMAL_PRECISION;
@@ -116,7 +114,7 @@ export function useIngredientTextParser() {
           returnQty += fraction[0];
         }
 
-        if (fraction[1] > 0) {
+        if (fraction[1] !== undefined && fraction[1] > 0) {
           returnQty += includeFormating
             ? `<sup>${fraction[1]}</sup><span>&frasl;</span><sub>${fraction[2]}</sub>`
             : ` ${fraction[1]}/${fraction[2]}`;
@@ -125,6 +123,19 @@ export function useIngredientTextParser() {
         if (isUnderMinVal) {
           returnQty = `< ${returnQty}`;
         }
+      }
+      return returnQty;
+    }
+
+    let returnQty = "";
+    if (quantity && Number(quantity) !== 0) {
+      const lower = quantity * scale;
+      returnQty = formatQuantity(lower);
+      if (quantityMax != null) {
+        const maximum = formatQuantity(upper);
+        returnQty = returnQty === maximum || returnQty.startsWith("< ")
+          ? `${Number(lower.toPrecision(12))}–${Number(upper.toPrecision(12))}`
+          : `${returnQty.trim()}–${maximum.trim()}`;
       }
     }
 
@@ -147,6 +158,9 @@ export function useIngredientTextParser() {
   };
 
   function ingredientToParserString(ingredient: RecipeIngredient): string {
+    if (ingredient.quantityMax != null) {
+      return parseIngredientText(ingredient, 1, false);
+    }
     if (ingredient.originalText) {
       return ingredient.originalText;
     }

@@ -514,6 +514,7 @@ def test_create_recipe_from_zip_reimport_preserves_contents(api_client: TestClie
                     "referenceId": reference_id,
                     "title": "For the sauce",
                     "quantity": 2,
+                    "quantityMax": 3,
                     "unit": unit,
                     "food": food,
                     "note": "warmed",
@@ -572,6 +573,7 @@ def test_create_recipe_from_zip_reimport_preserves_contents(api_client: TestClie
 
     ingredient = imported["recipeIngredient"][0]
     assert ingredient["title"] == "For the sauce"
+    assert ingredient["quantityMax"] == 3
     assert ingredient["quantity"] == 2
     assert ingredient["unit"]["name"] == unit["name"]
     assert ingredient["food"]["name"] == food["name"]
@@ -2733,3 +2735,25 @@ def test_create_json_ld_persists_tools(
     recipe = api_client.get(api_routes.recipes_slug(response.json()), headers=unique_user.token)
     assert recipe.status_code == 200
     assert [tool["name"] for tool in recipe.json()["tools"]] == ["Equipment 1"]
+
+
+def test_ingredient_range_round_trip(api_client: TestClient, unique_user: TestUser) -> None:
+    recipe = unique_user.repos.recipes.create(
+        RecipeDraft(name=random_string(10), user_id=unique_user.user_id, group_id=unique_user.group_id)
+    )
+    url = api_routes.recipes_slug(recipe.slug)
+    payload = {"recipeIngredient": [{"quantity": 2, "quantityMax": 3, "note": "eggs"}]}
+    utils.assert_deserialize(api_client.patch(url, json=payload, headers=unique_user.token), 200)
+    utils.assert_deserialize(api_client.patch(url, json={"description": "Updated"}, headers=unique_user.token), 200)
+    saved = utils.assert_deserialize(api_client.get(url, headers=unique_user.token), 200)
+    (ingredient,) = saved["recipeIngredient"]
+    duplicate = api_client.post(
+        api_routes.recipes_slug_duplicate(recipe.slug), json={"name": random_string(10)}, headers=unique_user.token
+    )
+    assert utils.assert_deserialize(duplicate, 201)["recipeIngredient"][0]["quantityMax"] == 3
+    assert ingredient["display"] == "2–3 eggs"
+    assert ingredient["quantityMax"] == 3
+    ingredient["quantityMax"] = None
+    updated = utils.assert_deserialize(api_client.put(url, json=saved, headers=unique_user.token), 200)
+    assert updated["recipeIngredient"][0]["quantityMax"] is None
+    assert updated["recipeIngredient"][0]["display"] == "2 eggs"

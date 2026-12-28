@@ -849,17 +849,17 @@ def test_shopping_list_remove_recipe_merged_across_units(
         )
         for standard_quantity in (1, 1000)
     ]
-    quantities = (500, 1)
+    quantities = ((250, 500), (1, None))
     recipes = [
         database.recipes.create(
             RecipeDraft(
                 name=random_string(10),
                 user_id=unique_user.user_id,
                 group_id=unique_user.group_id,
-                recipe_ingredient=[RecipeIngredient(food=food, unit=unit, quantity=quantity)],
+                recipe_ingredient=[RecipeIngredient(food=food, unit=unit, quantity=quantity, quantity_max=maximum)],
             )
         )
-        for unit, quantity in zip(units, quantities, strict=True)
+        for unit, (quantity, maximum) in zip(units, quantities, strict=True)
     ]
 
     response = api_client.post(
@@ -1886,7 +1886,7 @@ def test_shopping_lists_skip_optional_ingredients_unless_explicitly_selected(
             household_id=unique_user.household_id,
             recipe_ingredient=[
                 RecipeIngredient(note=random_string(10), food=required_food, quantity=1),
-                RecipeIngredient(note=random_string(10), food=optional_food, quantity=1, optional=True),
+                RecipeIngredient(note=random_string(10), food=optional_food, quantity=1, quantity_max=3, optional=True),
                 RecipeIngredient(quantity=1, referenced_recipe=RecipeDraft(id=optional_sub_recipe.id), optional=True),
             ],
         )
@@ -1913,7 +1913,10 @@ def test_shopping_lists_skip_optional_ingredients_unless_explicitly_selected(
     )
     assert response.status_code == 200
     as_json = utils.assert_deserialize(response, 200)
-    assert {item["foodId"] for item in as_json["listItems"]} == {str(required_food.id), str(optional_food.id)}
+    assert {item["foodId"]: item["quantity"] for item in as_json["listItems"]} == {
+        str(required_food.id): 2,
+        str(optional_food.id): 3,
+    }
 
 
 def test_shopping_lists_resolve_substituted_food_label_and_group_scope(
@@ -2013,3 +2016,107 @@ def test_shopping_lists_resolve_substituted_food_label_and_group_scope(
     )
     after_delete = utils.assert_deserialize(del_response, 200)
     assert after_delete["listItems"] == []
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_shopping_range_add_and_remove(
+    api_client: TestClient,
+    unique_user: TestUser,
+    shopping_list: ShoppingListOut,
+    explicit: bool,
+) -> None:
+    food = unique_user.repos.ingredient_foods.create(
+        IngredientFoodSave(name=random_string(10), group_id=unique_user.group_id)
+    )
+    recipe = unique_user.repos.recipes.create(
+        RecipeDraft(
+            name=random_string(10),
+            user_id=unique_user.user_id,
+            group_id=unique_user.group_id,
+            recipe_ingredient=[
+                RecipeIngredient(food=food, quantity=2, quantity_max=3),
+                RecipeIngredient(food=food, quantity=1),
+            ],
+        )
+    )
+    params = ShoppingListAddRecipeParamsBulk(
+        recipe_id=recipe.id,
+        recipe_increment_quantity=2,
+        recipe_ingredients=recipe.recipe_ingredient if explicit else None,
+    )
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe(shopping_list.id),
+        json=utils.jsonify([params.model_dump()]),
+        headers=unique_user.token,
+    )
+    (item,) = assert_deserialize(response, 200)["listItems"]
+    assert item["quantity"] == 8
+    (ref,) = item["recipeReferences"]
+    assert (ref["recipeQuantity"], ref["recipeScale"]) == (4, 2)
+
+    url = api_routes.households_shopping_lists_item_id_recipe_recipe_id_delete(shopping_list.id, recipe.id)
+    (item,) = assert_deserialize(api_client.post(url, headers=unique_user.token), 200)["listItems"]
+    assert item["quantity"] == 4
+    assert assert_deserialize(api_client.post(url, headers=unique_user.token), 200)["listItems"] == []
+
+
+def test_shopping_range_combines_units_in_one_recipe(
+    api_client: TestClient,
+    unique_user: TestUser,
+    shopping_list: ShoppingListOut,
+) -> None:
+    repos = unique_user.repos
+    food = repos.ingredient_foods.create(IngredientFoodSave(name=random_string(10), group_id=unique_user.group_id))
+    gram, kilo = [
+        repos.ingredient_units.create(
+            IngredientUnitSave(
+                name=random_string(10),
+                group_id=unique_user.group_id,
+                standard_quantity=size,
+                standard_unit="gram",
+            )
+        )
+        for size in (1, 1000)
+    ]
+    recipe = repos.recipes.create(
+        RecipeDraft(
+            name=random_string(10),
+            user_id=unique_user.user_id,
+            group_id=unique_user.group_id,
+            recipe_ingredient=[
+                RecipeIngredient(food=food, unit=gram, quantity=250, quantity_max=500),
+                RecipeIngredient(food=food, unit=kilo, quantity=1),
+            ],
+        )
+    )
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe(shopping_list.id),
+        json=[{"recipeId": str(recipe.id), "recipeIncrementQuantity": 2}],
+        headers=unique_user.token,
+    )
+    (item,) = assert_deserialize(response, 200)["listItems"]
+    assert item["unitId"] == str(kilo.id)
+    assert item["quantity"] == pytest.approx(3)
+    assert item["recipeReferences"][0]["recipeQuantity"] == pytest.approx(1.5)
+
+
+def test_shopping_nested_range(api_client: TestClient, unique_user: TestUser, shopping_list: ShoppingListOut) -> None:
+    def make_recipe(ingredient: RecipeIngredient) -> RecipeOut:
+        return unique_user.repos.recipes.create(
+            RecipeDraft(
+                name=random_string(10),
+                user_id=unique_user.user_id,
+                group_id=unique_user.group_id,
+                recipe_ingredient=[ingredient],
+            )
+        )
+
+    child = make_recipe(RecipeIngredient(note="tomatoes", quantity=2, quantity_max=3))
+    parent = make_recipe(RecipeIngredient(referenced_recipe=child, quantity=1, quantity_max=2))
+    response = api_client.post(
+        api_routes.households_shopping_lists_item_id_recipe(shopping_list.id),
+        json=[{"recipeId": str(parent.id), "recipeIncrementQuantity": 2}],
+        headers=unique_user.token,
+    )
+    (item,) = assert_deserialize(response, 200)["listItems"]
+    assert item["quantity"] == 12

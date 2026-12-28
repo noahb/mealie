@@ -190,14 +190,14 @@
                       <v-checkbox
                         hide-details
                         :model-value="ingredientData.checked"
-                        :aria-label="parseIngredientText(activeIngredient(ingredientData), recipeSection.recipeScale, false)"
+                        :aria-label="parseIngredientText(shoppingListPreview(activeIngredient(ingredientData)), recipeSection.recipeScale, false)"
                         class="pt-0 my-auto py-auto mr-2 flex-shrink-0"
                         color="secondary"
                         density="compact"
                       />
                       <div :key="`${ingredientData.ingredient?.quantity || 'no-qty'}-${i}`" class="pa-auto my-auto flex-grow-1 ingredient-content">
                         <RecipeIngredientListItem
-                          :ingredient="activeIngredient(ingredientData)"
+                          :ingredient="shoppingListPreview(activeIngredient(ingredientData))"
                           :scale="recipeSection.recipeScale"
                         />
                         <div
@@ -243,7 +243,7 @@
                                   </v-icon>
                                 </template>
                                 <v-list-item-title>
-                                  {{ parseIngredientText(ingredientData.ingredient, recipeSection.recipeScale, false) }}
+                                  {{ parseIngredientText(shoppingListPreview(ingredientData.ingredient), recipeSection.recipeScale, false) }}
                                 </v-list-item-title>
                               </v-list-item>
                               <v-list-item
@@ -300,7 +300,7 @@
 
 <script setup lang="ts">
 import { toRefs } from "@vueuse/core";
-import { shoppingListRecipeSections } from "~/composables/recipes/shopping-list-ingredients";
+import { shoppingListPreview, shoppingListRecipeSections } from "~/composables/recipes/shopping-list-ingredients";
 import { useUserApi } from "~/composables/api";
 import {
   allIngredientSubstitutions,

@@ -12,6 +12,12 @@ The UI selects the Natural Language Processor by default for English, and the Br
 
 All parsers extend `ABCIngredientParser` in `mealie/services/parser_services/_base.py`. After a parser reads an ingredient, it calls `find_ingredient_match` from the base class. This method matches the food and the unit to the foods and units of the group.
 
+## Quantity ranges
+
+For a range such as `2–3 eggs`, set `RecipeIngredient.quantity` to 2 and `quantity_max` to 3. For a single value, leave `quantity_max` null. Keep the original sentence in `original_text`. Do not repeat the range in the note.
+
+The recipe API uses `quantity` and `quantityMax`. Clients must retain both fields when they replace the ingredient list. An older client that sends only `quantity` removes the maximum. A PATCH that omits the ingredient list preserves both values.
+
 ## The Natural Language Processor
 
 The Natural Language Processor uses the [ingredient-parser](https://github.com/strangetom/ingredient-parser) Python package (`ingredient-parser-nlp` in `pyproject.toml`). The package contains the trained model, so Mealie does not train or download a model. The model is trained on English recipes.

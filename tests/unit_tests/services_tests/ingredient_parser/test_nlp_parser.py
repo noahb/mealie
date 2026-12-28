@@ -259,3 +259,39 @@ async def test_nlp_parser_optional_ingredients(
 )
 def test_nlp_parser_strip_optional_comment(comment: str, expected_optional: bool, expected_cleaned: str):
     assert NLPParser._strip_optional_comment(comment) == (expected_optional, expected_cleaned)
+
+
+@pytest.mark.parametrize("strategy", [RegisteredParser.nlp, RegisteredParser.brute])
+@pytest.mark.parametrize(
+    ("text", "lower", "upper"),
+    [
+        ("2-3 cloves garlic", 2, 3),
+        ("2 to 3 tbsp butter", 2, 3),
+        ("1/2–1 tsp salt", 0.5, 1),
+        ("30-45g gelatin", 30, 45),
+        ("2-2 cups sugar", 2, None),
+    ],
+)
+@pytest.mark.asyncio
+async def test_quantity_ranges(
+    unique_local_group_id: UUID4, strategy: RegisteredParser, text: str, lower: float, upper: float | None
+) -> None:
+    with session_context() as session:
+        parser = get_parser(strategy, unique_local_group_id, session, get_locale_provider())
+        result = await parser.parse_one(text)
+    assert result.ingredient.quantity == lower
+    assert result.ingredient.quantity_max == upper
+    assert result.ingredient.original_text == text
+    assert not result.ingredient.note
+
+
+@pytest.mark.parametrize("strategy", [RegisteredParser.nlp, RegisteredParser.brute])
+@pytest.mark.asyncio
+async def test_reversed_range_needs_review(unique_local_group_id: UUID4, strategy: RegisteredParser) -> None:
+    with session_context() as session:
+        parser = get_parser(strategy, unique_local_group_id, session, get_locale_provider())
+        invalid, valid = await parser.parse(["3-2 tsp salt", "2 cups flour"])
+    assert invalid.ingredient.note == "3-2 tsp salt"
+    assert invalid.confidence.average == 0
+    assert valid.ingredient.quantity == 2
+    assert valid.ingredient.quantity_max is None
