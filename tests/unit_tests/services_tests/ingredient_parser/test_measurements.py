@@ -204,3 +204,34 @@ def test_ai_cannot_count_equivalent_twice(parser: NLPParser, source: str) -> Non
     assert not result.ingredient.additional_amounts
     assert result.confidence.average == 0
     assert result.ingredient.note == source
+
+
+@pytest.mark.asyncio
+async def test_range_with_authored_measurements(parser: NLPParser) -> None:
+    result = await parser.parse_one("1-2 cups + 2 tbsp (250 g) flour")
+    line = result.ingredient
+    assert (line.quantity, line.quantity_max) == (1, 2)
+    assert line.additional_amounts[0].quantity == 2
+    assert line.equivalents[0].amounts[0].quantity == 250
+    assert not result.has_unresolved_amounts
+
+    secondary = await parser.parse_one("1 cup + 1-2 tbsp flour")
+    assert secondary.has_unresolved_amounts
+    assert secondary.ingredient.quantity_max is None
+    assert secondary.ingredient.note and not secondary.ingredient.additional_amounts
+
+
+def test_ai_range_with_equivalent(parser: NLPParser) -> None:
+    ai = OpenAIParser(parser.group_id, parser.session, parser.translator)
+    proposed = OpenAIIngredient.model_validate(
+        {
+            "quantity": 1,
+            "quantity_max": 2,
+            "unit": "cup",
+            "food": "flour",
+            "equivalents": [{"amounts": [{"quantity": 250, "unit": "g"}]}],
+        }
+    )
+    result = ai._convert_ingredient("1-2 cups (250 g) flour", proposed)
+    assert result.ingredient.quantity_max == 2
+    assert result.ingredient.equivalents[0].amounts[0].quantity == 250

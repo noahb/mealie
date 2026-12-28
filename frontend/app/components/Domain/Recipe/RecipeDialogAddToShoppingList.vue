@@ -286,7 +286,7 @@
                       </div>
                     </v-row>
                     <div
-                      v-if="ingredientData.measurements"
+                      v-if="ingredientData.measurements && activeIngredient(ingredientData).quantity"
                       class="ms-10 mb-2 d-flex flex-wrap ga-1"
                       role="group"
                       :aria-label="$t('shopping-list.choose-measurement', { ingredient: ingredientData.ingredient.food?.name || ingredientData.ingredient.note })"

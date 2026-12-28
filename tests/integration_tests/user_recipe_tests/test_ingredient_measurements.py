@@ -263,3 +263,18 @@ def test_keep_weight_ounce_separate(
         api_routes.households_shopping_lists_item_id(shopping_list.id), headers=unique_user.token
     ).json()
     assert {it["unit"]["standardUnit"]: it["quantity"] for it in data["listItems"]} == {"cup": 1, "ounce": 1}
+
+
+def test_shopping_adds_upper_bound_plus_extra_once(
+    api_client: TestClient, unique_user: TestUser, measured_recipe: dict, shopping_list: ShoppingListOut
+) -> None:
+    line = {**measured_recipe["recipeIngredient"][0], "quantityMax": 2}
+    add_batch(api_client, unique_user, shopping_list, measured_recipe, line, scale=2)
+    url = api_routes.households_shopping_lists_item_id(shopping_list.id)
+    data = api_client.get(url, headers=unique_user.token).json()
+    assert [it["quantity"] for it in data["listItems"]] == [4.5]
+    remove = api_routes.households_shopping_lists_item_id_recipe_recipe_id_delete(
+        shopping_list.id, measured_recipe["id"]
+    )
+    after = api_client.post(remove, headers=unique_user.token).json()
+    assert [it["quantity"] for it in after["listItems"]] == [2.25]

@@ -147,3 +147,15 @@ describe("measurement preferences", () => {
     expect(shopping.value.measurement).toBe("metric");
   });
 });
+
+test("preserves primary ranges and optional state, keeping fixed alternatives independent", () => {
+  const ranged: RecipeIngredient = { ...flour, quantityMax: 2, optional: true };
+  expect(switchPrimary(ranged, 0)).toBe(ranged);
+  expect(convertIngredient(ranged, "metric", 2, true)).toBe(ranged);
+  expect(parseIngredientText(ranged, 2, false)).toContain("2–4 cup + 4 tbsp (268 g)");
+  const choices = shoppingMeasurements(ranged);
+  expect(choices[0]?.quantityMax).toBe(2);
+  expect(choices[1]?.quantityMax).toBeUndefined();
+  expect(choices[1]?.quantity).toBe(134);
+  expect(choices[1]?.optional).toBe(true);
+});

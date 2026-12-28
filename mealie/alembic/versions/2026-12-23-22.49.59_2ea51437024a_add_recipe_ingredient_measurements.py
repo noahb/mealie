@@ -1,7 +1,7 @@
 """add recipe ingredient measurements
 
 Revision ID: 2ea51437024a
-Revises: a136609cde0f
+Revises: a9c6ad38c7c8
 Create Date: 2026-12-23 22:49:59.065050
 
 """
@@ -13,7 +13,7 @@ import mealie.db.migration_types
 
 # revision identifiers, used by Alembic.
 revision = "2ea51437024a"
-down_revision: str | None = "a136609cde0f"
+down_revision: str | None = "a9c6ad38c7c8"
 branch_labels: str | tuple[str, ...] | None = None
 depends_on: str | tuple[str, ...] | None = None
 
