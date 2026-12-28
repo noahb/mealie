@@ -39,7 +39,7 @@ describe("use-shopping-list-recipes", () => {
   test("increments the selected food and note-only substitutions by their own recipe amounts", async () => {
     const food = makeIngredientFood({ name: "broth" });
     const unit = makeIngredientUnit({ name: "cup" });
-    const source = { id: "ref", shoppingListItemId: "item", recipeId: "soup", recipeQuantity: 2, recipeScale: 3, recipeNote: "warm" };
+    const source = { id: "ref", shoppingListItemId: "item", recipeId: "soup", recipeQuantity: 2, recipeScale: 3, recipeScaleStart: null, recipeNote: "warm" };
     const other = { ...source, recipeId: "other", recipeQuantity: 4, recipeNote: "cold" };
     shoppingList.value = {
       ...list,
