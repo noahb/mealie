@@ -215,9 +215,11 @@ class RecipeModel(SqlAlchemyBase, BaseMixins):
         if recipe_ingredient is not None:
             # group_id is passed down so ingredient substitutions can be scoped to this
             # recipe's group; the ingredient itself has no group of its own
-            self.recipe_ingredient = [
+            ingredients = [
                 RecipeIngredientModel(**ingr, session=session, group_id=self.group_id) for ingr in recipe_ingredient
             ]
+            RecipeIngredientModel.validate_measurement_units(session, self.group_id, ingredients)
+            self.recipe_ingredient = ingredients
 
         if assets:
             self.assets = [RecipeAsset(**a) for a in assets]

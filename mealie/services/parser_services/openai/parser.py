@@ -12,6 +12,7 @@ from mealie.schema.recipe.recipe_ingredient import (
     RecipeIngredientSubstitution,
 )
 from mealie.services.openai import OpenAIDataInjection, OpenAIService
+from mealie.services.parser_services.measurements import ai_measurements, review_measurement
 
 from .._base import ABCIngredientParser, needs_review, valid_range
 from ..parser_utils import extract_quantity_from_string, leading_quantity_range
@@ -126,7 +127,12 @@ class OpenAIParser(ABCIngredientParser):
         if maximum is not None and not valid_range(openai_ing.quantity, maximum):
             return needs_review(original_text)
         food = IngredientFoodCreate(name=openai_ing.food) if openai_ing.food else None
+        measurements = ai_measurements(openai_ing, original_text, self.data_matcher)
+        if measurements is None:
+            return review_measurement(original_text)
         ingredient = RecipeIngredient(
+            additional_amounts=measurements.additional,
+            equivalents=measurements.equivalents,
             original_text=original_text,
             quantity=openai_ing.quantity,
             quantity_max=maximum if maximum != openai_ing.quantity else None,

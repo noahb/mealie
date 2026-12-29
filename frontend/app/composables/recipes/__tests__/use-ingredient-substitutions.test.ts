@@ -8,7 +8,7 @@ import {
   substitutionFoodName,
   useIngredientSubstitutions,
 } from "../use-ingredient-substitutions";
-import { makeIngredientFood } from "~/tests/factories";
+import { makeIngredientFood, makeIngredientUnit } from "~/tests/factories";
 import type { IngredientFoodOut, IngredientFoodSummary, RecipeIngredient } from "~/lib/api/types/recipe";
 
 const broth: IngredientFoodSummary = { id: "broth-id", name: "Chicken broth", pluralName: null };
@@ -243,12 +243,16 @@ describe("buildSubstitutedIngredient", () => {
       unit: { id: "cup-id", name: "cup" },
       food: foodWithSubstitutions(),
       note: "warm",
+      additionalAmounts: [{ quantity: 1, unit: makeIngredientUnit() }],
+      equivalents: [{ amounts: [{ quantity: 134, unit: makeIngredientUnit() }] }],
     };
 
     const result = buildSubstitutedIngredient(base, { note: "water and a bouillon cube" }, new Map());
 
     expect(result.quantity).toStrictEqual(0);
     expect(result.quantityMax).toBeNull();
+    expect(result.additionalAmounts).toEqual([]);
+    expect(result.equivalents).toEqual([]);
     expect(result.unit).toBeNull();
     expect(result.food).toBeNull();
     expect(result.note).toStrictEqual("water and a bouillon cube");

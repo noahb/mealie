@@ -314,8 +314,9 @@ const swiping = computed(() => {
 const recipeList = computed<RecipeSummary[]>(() => {
   const ret: RecipeSummary[] = [];
   if (!listItem.value.recipeReferences) return ret;
-  listItem.value.recipeReferences.forEach((ref) => {
-    const recipe = props.recipes?.get(ref.recipeId);
+  const recipeIds = new Set(listItem.value.recipeReferences.map(ref => ref.recipeId));
+  recipeIds.forEach((id) => {
+    const recipe = props.recipes?.get(id);
     if (recipe) ret.push(recipe);
   });
   return ret;

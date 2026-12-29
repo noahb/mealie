@@ -11,12 +11,14 @@ from .recipe import (
     OpenAIRecipeNotes,
     OpenAIRecipeNutrition,
 )
-from .recipe_ingredient import OpenAIIngredient, OpenAIIngredients
+from .recipe_ingredient import OpenAIIngredient, OpenAIIngredientAmount, OpenAIIngredientEquivalent, OpenAIIngredients
 
 __all__ = [
     "OpenAIOrganizers",
     "OpenAICompiledSource",
     "OpenAIIngredient",
+    "OpenAIIngredientAmount",
+    "OpenAIIngredientEquivalent",
     "OpenAIIngredients",
     "OpenAIInstructionEnrichment",
     "OpenAIInstructionEnrichments",

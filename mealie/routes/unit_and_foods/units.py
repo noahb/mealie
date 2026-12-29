@@ -71,4 +71,6 @@ class IngredientUnitsController(BaseUserController):
 
     @router.delete("/{item_id}", response_model=IngredientUnitOut, dependencies=[require(Perm.GROUP_ORGANIZE)])
     def delete_one(self, item_id: UUID4):
+        if self.repo.used_in_measurements(item_id):
+            raise HTTPException(409, "This unit is in use. Merge it into another unit before deleting it.")
         return self.mixins.delete_one(item_id)  # type: ignore

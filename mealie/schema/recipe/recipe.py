@@ -22,6 +22,7 @@ from mealie.schema.response.pagination import PaginationBase
 
 from ...db.models.recipe import (
     RecipeComment,
+    RecipeIngredientAmountModel,
     RecipeIngredientModel,
     RecipeIngredientSubstitutionModel,
     RecipeInstruction,
@@ -386,6 +387,10 @@ class RecipeOut(RecipeSummary):
             selectinload(RecipeModel.recipe_ingredient)
             .joinedload(RecipeIngredientModel.food)
             .options(*IngredientFoodOut.loader_options()),
+            selectinload(RecipeModel.recipe_ingredient)
+            .selectinload(RecipeIngredientModel.amounts)
+            .joinedload(RecipeIngredientAmountModel.unit)
+            .options(*IngredientUnitOut.loader_options()),
             selectinload(RecipeModel.recipe_ingredient)
             .selectinload(RecipeIngredientModel.substitutions)
             .joinedload(RecipeIngredientSubstitutionModel.substitute_food),

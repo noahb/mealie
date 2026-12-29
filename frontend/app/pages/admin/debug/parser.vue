@@ -68,6 +68,9 @@
           {{ $t('admin.average-confident', [getConfidence("average")]) }}
         </v-chip>
       </div>
+      <p v-if="measurementDisplay" class="text-center mb-4">
+        {{ measurementDisplay }}
+      </p>
       <div
         class="d-flex justify-center flex-wrap"
         style="gap: 1.5rem"
@@ -171,7 +174,9 @@ function getConfidence(attribute: ConfidenceAttribute) {
   return undefined;
 }
 
+const measurementDisplay = ref("");
 const tryText = [
+  "1 cup plus 2 tbsp (134 g) flour",
   "2 tbsp minced cilantro, leaves and stems",
   "1 large yellow onion, coarsely chopped",
   "1 1/2 tsp garam masala",
@@ -195,6 +200,9 @@ async function processIngredient() {
 
   if (data) {
     state.results = true;
+    measurementDisplay.value = data.ingredient.additionalAmounts?.length || data.ingredient.equivalents?.length
+      ? data.ingredient.display || ""
+      : "";
 
     if (data.confidence) confidence.value = data.confidence;
 

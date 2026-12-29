@@ -130,6 +130,8 @@ export function buildSubstitutedIngredient(
     unit: null,
     quantity: 0,
     quantityMax: null,
+    additionalAmounts: [],
+    equivalents: [],
     note: substitution.note || "",
     substitutions: [],
   };

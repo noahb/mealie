@@ -304,6 +304,8 @@ export interface RecipeIngredient {
   optional?: boolean;
   substitutions?: RecipeIngredientSubstitution[];
   referenceId?: string;
+  additionalAmounts?: RecipeIngredientAmount[];
+  equivalents?: RecipeIngredientEquivalent[];
 }
 export interface IngredientUnitOut {
   id: string;
@@ -527,6 +529,13 @@ export interface RecipeIngredientSubstitution {
   note?: string | null;
   substituteFood?: IngredientFoodSummary | null;
 }
+export interface RecipeIngredientAmount {
+  quantity: number;
+  unit: IngredientUnitOut;
+}
+export interface RecipeIngredientEquivalent {
+  amounts: [RecipeIngredientAmount, ...RecipeIngredientAmount[]];
+}
 export interface ShoppingListAddRecipeParamsBulk {
   recipeIncrementQuantity?: number;
   recipeIngredients?: RecipeIngredient[] | null;
@@ -580,6 +589,7 @@ export interface ShoppingListItemRecipeRefCreate {
   recipeId: string;
   recipeQuantity?: number;
   recipeScale?: number | null;
+  recipeScaleStart?: number | null;
   recipeNote?: string | null;
 }
 export interface ShoppingListItemOut {
@@ -610,6 +620,7 @@ export interface ShoppingListItemRecipeRefOut {
   recipeId: string;
   recipeQuantity: number;
   recipeScale: number | null;
+  recipeScaleStart: number | null;
   recipeNote: string | null;
   id: string;
   shoppingListItemId: string;
@@ -618,6 +629,7 @@ export interface ShoppingListItemRecipeRefUpdate {
   recipeId: string;
   recipeQuantity?: number;
   recipeScale?: number | null;
+  recipeScaleStart?: number | null;
   recipeNote?: string | null;
   id: string;
   shoppingListItemId: string;
